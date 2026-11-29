@@ -57,6 +57,11 @@ class DemoCommandTest extends TestCase
             $this->assertSame(3, $user->wallets()->count());
             $this->assertGreaterThan(30, $user->transactions()->count());
             $this->assertSame(1, $user->transfers()->count());
+            $this->assertSame(5, $user->budgets()->count());
+            $lastMonth = now()->startOfMonth()->subMonth();
+            $this->assertGreaterThan(30, $user->transactions()
+                ->whereBetween('datetime', [$lastMonth, $lastMonth->copy()->endOfMonth()])->count());
+            $this->assertSame(0, $user->transactions()->where('datetime', '>', now())->count());
             $this->assertSame(['EUR', 'USD'], $user->wallets()->distinct()->orderBy('currency')->pluck('currency')->all());
             $this->assertEqualsWithDelta(
                 1850 + $user->transactions()->whereHas('wallet', fn ($query) => $query->where('name', 'Main Checking'))
