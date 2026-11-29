@@ -67,6 +67,7 @@ jobs:
             sed -i 's/DB_DATABASE=trakli/DB_DATABASE=trakli/' .env
             sed -i 's/QUEUE_CONNECTION=sync/QUEUE_CONNECTION=database/' .env
             sed -i 's/DB_USERNAME=trakli/DB_USERNAME=root/' .env
+            sed -i 's/CLIENT_CREDENTIALS_AUTHORIZATION_CODE=false/CLIENT_CREDENTIALS_AUTHORIZATION_CODE=true/' .env
 
       - name: Generate application key
         run: php artisan key:generate
