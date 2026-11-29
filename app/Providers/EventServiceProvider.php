@@ -12,6 +12,7 @@ use App\Listeners\PasswordResetCodeGeneratedListener;
 use App\Listeners\PasswordResetCompleteListener;
 use App\Listeners\QueueBudgetRecompute;
 use App\Listeners\SendAccountDeletedNotifications;
+use App\Listeners\SendSignInCode;
 use App\Listeners\UserRegistered;
 use App\Models\ChatMessage;
 use App\Models\ChatSession;
@@ -27,6 +28,7 @@ use Whilesmart\Holdings\Models\Holding;
 use Whilesmart\UserAuthentication\Events\PasswordResetCodeGeneratedEvent;
 use Whilesmart\UserAuthentication\Events\PasswordResetCompleteEvent;
 use Whilesmart\UserAuthentication\Events\UserRegisteredEvent;
+use Whilesmart\UserAuthentication\Events\VerificationCodeGeneratedEvent;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -41,6 +43,9 @@ class EventServiceProvider extends ServiceProvider
         ],
         PasswordResetCodeGeneratedEvent::class => [
             PasswordResetCodeGeneratedListener::class,
+        ],
+        VerificationCodeGeneratedEvent::class => [
+            SendSignInCode::class,
         ],
         PasswordResetCompleteEvent::class => [
             PasswordResetCompleteListener::class,

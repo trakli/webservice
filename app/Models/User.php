@@ -21,6 +21,8 @@ use Whilesmart\ModelConfiguration\Traits\Configurable;
 use Whilesmart\Outreach\Traits\SendsOutreach;
 use Whilesmart\Roles\Traits\HasRoles;
 use Whilesmart\UserDevices\Traits\HasDevices;
+use Whilesmart\UserAuthentication\Traits\HasPasskeys;
+use Whilesmart\UserAuthentication\Traits\HasTwoFactorAuth;
 
 class User extends Authenticatable implements HasLocalePreference, ShareAudience
 {
@@ -29,9 +31,11 @@ class User extends Authenticatable implements HasLocalePreference, ShareAudience
     use HasApiTokens;
     use HasDevices;
     use HasFactory;
+    use HasPasskeys;
     use HasRoles;
     use \Whilesmart\Workspaces\Traits\HasWorkspaces;
     use HasTokenUsage;
+    use HasTwoFactorAuth;
     use Notifiable;
     use SendsOutreach;
     use ReceivesShares;
