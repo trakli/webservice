@@ -9,10 +9,18 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class GetStatsTool extends Tool
 {
     protected string $name = 'get-stats';
+
+    protected string $title = 'Get financial statistics';
 
     protected string $description = 'Pre-computed financial analytics for the user: balances, income, expenses, '
         . 'top categories and parties, cash flow, and net-worth position. Returns authoritative figures.';

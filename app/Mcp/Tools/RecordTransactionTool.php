@@ -11,10 +11,18 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly(false)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class RecordTransactionTool extends Tool
 {
     protected string $name = 'record-transaction';
+
+    protected string $title = 'Record transaction';
 
     protected string $description = 'Record an income or expense against one of the user\'s wallets. Requires the transactions.write permission.';
 

@@ -109,4 +109,8 @@ return [
         ],
     ],
 
+    'openai' => [
+        'apps_challenge' => env('OPENAI_APPS_CHALLENGE'),
+    ],
+
 ];

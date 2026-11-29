@@ -26,6 +26,14 @@ Route::get('/', function () {
     return response()->json($payload);
 });
 
+Route::get('/.well-known/openai-apps-challenge', function () {
+    $token = config('services.openai.apps_challenge');
+
+    abort_unless(filled($token), 404);
+
+    return response($token, 200, ['Content-Type' => 'text/plain']);
+});
+
 if (! app()->environment('production')) {
     Route::get('/docs/swagger', function () {
         return view('swagger');
