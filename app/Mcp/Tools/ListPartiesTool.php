@@ -7,10 +7,18 @@ namespace App\Mcp\Tools;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class ListPartiesTool extends Tool
 {
     protected string $name = 'list-parties';
+
+    protected string $title = 'List parties';
 
     protected string $description = 'List the authenticated user\'s parties (people or organisations transactions are with), with their id and name.';
 

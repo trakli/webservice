@@ -33,6 +33,28 @@ class McpServerTest extends TestCase
         ])->assertUnauthorized();
     }
 
+    public function test_every_tool_declares_a_title_and_whether_it_writes(): void
+    {
+        $tools = collect($this->actingAs($this->user, 'sanctum')->postJson('/mcp', [
+            'jsonrpc' => '2.0',
+            'method' => 'tools/list',
+            'id' => 1,
+        ])->assertOk()->json('result.tools'))->keyBy('name');
+
+        $writes = ['create-wallet', 'record-transaction'];
+
+        $this->assertNotEmpty($tools);
+        foreach ($tools as $name => $tool) {
+            $this->assertNotEmpty($tool['title'], $name);
+            $this->assertSame([
+                'readOnlyHint' => ! in_array($name, $writes, true),
+                'destructiveHint' => false,
+                'openWorldHint' => false,
+            ], $tool['annotations'], $name);
+        }
+        $this->assertSame($writes, $tools->keys()->intersect($writes)->sort()->values()->all());
+    }
+
     public function test_a_read_tool_returns_only_the_users_wallets(): void
     {
         $mine = Wallet::factory()->create(['user_id' => $this->user->id, 'name' => 'My Bank']);

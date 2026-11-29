@@ -8,10 +8,18 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly(true)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class ListTransactionsTool extends Tool
 {
     protected string $name = 'list-transactions';
+
+    protected string $title = 'List transactions';
 
     protected string $description = 'List the authenticated user\'s most recent transactions, newest first. Optionally filter by type and cap the count.';
 
