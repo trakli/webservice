@@ -74,10 +74,11 @@ abstract class AbstractWriteTool extends AbstractTool
             return ['error' => 'No authenticated user in context.'];
         }
 
-        $sessionId = $context->get('chat_session_id');
-        if ($sessionId === null) {
+        $source = $this->source($context);
+        if ($source === null) {
             return ['error' => 'Actions can only be proposed inside a chat session.'];
         }
+        [$sourceType, $sourceId, $base] = $source;
 
         try {
             $payloads = $this->buildPayloads($arguments, $context);
@@ -99,13 +100,14 @@ abstract class AbstractWriteTool extends AbstractTool
             'idempotency_key' => (string) Str::uuid(),
             'metadata' => [
                 'chat_message_id' => $context->get('chat_message_id'),
+                'import_reply_id' => $context->get('import_reply_id'),
                 'tool_name' => $this->name(),
             ],
         ], $payloads);
 
         $shared = [
-            'source_type' => (new ChatSession())->getMorphClass(),
-            'source_id' => $sessionId,
+            'source_type' => $sourceType,
+            'source_id' => $sourceId,
         ];
 
         // One record stays a plain proposal: a batch of one would give the user
@@ -115,7 +117,7 @@ abstract class AbstractWriteTool extends AbstractTool
 
             app(BlockCollector::class)->add(
                 app(BlockBuilder::class)->proposedAction(
-                    $this->blockFor($proposal, $payloads[0], $context, $sessionId)
+                    $this->blockFor($proposal, $payloads[0], $context, $base)
                 )
             );
 
@@ -133,10 +135,10 @@ abstract class AbstractWriteTool extends AbstractTool
                 'risk' => $this->risk()->value,
                 'status' => ActionStatus::Proposed->value,
                 'actions' => $proposals
-                    ->map(fn ($proposal, $index) => $this->blockFor($proposal, $payloads[$index], $context, $sessionId))
+                    ->map(fn ($proposal, $index) => $this->blockFor($proposal, $payloads[$index], $context, $base))
                     ->all(),
-                'confirm_url' => "/api/v1/ai/chats/{$sessionId}/actions/batches/{$batch}/confirm",
-                'reject_url' => "/api/v1/ai/chats/{$sessionId}/actions/batches/{$batch}/reject",
+                'confirm_url' => "{$base}/actions/batches/{$batch}/confirm",
+                'reject_url' => "{$base}/actions/batches/{$batch}/reject",
             ])
         );
 
@@ -152,7 +154,7 @@ abstract class AbstractWriteTool extends AbstractTool
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    protected function blockFor(AgentProposedAction $proposal, array $payload, ToolContext $context, int|string $sessionId): array
+    protected function blockFor(AgentProposedAction $proposal, array $payload, ToolContext $context, string $base): array
     {
         return [
             'id' => $proposal->id,
@@ -162,9 +164,30 @@ abstract class AbstractWriteTool extends AbstractTool
             'status' => $proposal->status->value,
             'payload' => $proposal->payload,
             'fields' => $this->reviewFields($payload, $context),
-            'confirm_url' => "/api/v1/ai/chats/{$sessionId}/actions/{$proposal->id}/confirm",
-            'reject_url' => "/api/v1/ai/chats/{$sessionId}/actions/{$proposal->id}/reject",
+            'confirm_url' => "{$base}/actions/{$proposal->id}/confirm",
+            'reject_url' => "{$base}/actions/{$proposal->id}/reject",
         ];
+    }
+
+    /**
+     * Where a proposal belongs: a chat, or the conversation of the import under review.
+     *
+     * @return array{0: string, 1: int, 2: string}|null morph type, id and the API path its actions live under
+     */
+    private function source(ToolContext $context): ?array
+    {
+        $chatId = $context->get('chat_session_id');
+        if ($chatId !== null) {
+            return [(new ChatSession())->getMorphClass(), (int) $chatId, "/api/v1/ai/chats/{$chatId}"];
+        }
+        $importId = $context->get('import_session_id');
+        $conversation = $importId && $context->get('import_reply_id')
+            ? $context->user?->importSessions()->find($importId)?->conversation
+            : null;
+
+        return $conversation === null
+            ? null
+            : [$conversation->getMorphClass(), (int) $conversation->id, "/api/v1/import/sessions/{$importId}"];
     }
 
     /**
