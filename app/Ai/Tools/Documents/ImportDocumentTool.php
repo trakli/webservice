@@ -5,11 +5,14 @@ namespace App\Ai\Tools\Documents;
 use App\Ai\BlockBuilder;
 use App\Ai\BlockCollector;
 use App\Jobs\AnalyzeImportJob;
+use App\Services\ImportConversation;
 use App\Models\ChatMessage;
 use App\Services\DocumentProcessorManager;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Whilesmart\Agents\Enums\ToolPermission;
 use Whilesmart\Agents\Tools\AbstractTool;
+use Whilesmart\Agents\ValueObjects\ParameterSpec;
 use Whilesmart\Agents\ValueObjects\ToolContext;
 
 /**
@@ -36,6 +39,14 @@ class ImportDocumentTool extends AbstractTool
             . 'to import or extract transactions from it.';
     }
 
+    public function parameters(): array
+    {
+        return [
+            ParameterSpec::string('notes', 'Optional notes, at most 2000 characters', false),
+            ParameterSpec::enum('document_type', 'Document classification', ['bank_statement', 'receipt', 'invoice', 'pay_stub', 'utility_bill'], false),
+        ];
+    }
+
     public function permission(): ToolPermission
     {
         // Non-destructive: starts analysis and shows suggestions. The user still
@@ -45,6 +56,10 @@ class ImportDocumentTool extends AbstractTool
 
     public function handle(array $arguments, ToolContext $context): string|array
     {
+        $arguments = Validator::make($arguments, [
+            'notes' => 'nullable|string|max:2000',
+            'document_type' => 'nullable|in:bank_statement,receipt,invoice,pay_stub,utility_bill',
+        ])->validate();
         $user = $context->user;
         $sessionId = $context->get('chat_session_id');
 
@@ -75,6 +90,8 @@ class ImportDocumentTool extends AbstractTool
             'status' => 'analyzing',
             'suggestions' => [],
         ]);
+
+        app(ImportConversation::class)->open($session, $user, $arguments['notes'] ?? null, $context->locale ?? app()->getLocale());
 
         AnalyzeImportJob::dispatch($session->id, $path, basename($path), $mimeType, $extension);
 

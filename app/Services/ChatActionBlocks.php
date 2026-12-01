@@ -6,6 +6,7 @@ use App\Models\AgentProposedAction;
 use App\Models\ChatMessage;
 use Illuminate\Support\Collection;
 use Whilesmart\AgentActions\Enums\ActionStatus;
+use Whilesmart\Conversations\Models\Message;
 
 /**
  * Keeps the proposed-action cards stored on a chat message in step with the
@@ -24,7 +25,7 @@ class ChatActionBlocks
      */
     public function markStatus(AgentProposedAction $action, ActionStatus $status, ?array $described = null): void
     {
-        $message = ChatMessage::find($action->metadata['chat_message_id'] ?? null);
+        $message = $this->messageFor($action);
         if ($message === null) {
             return;
         }
@@ -46,7 +47,8 @@ class ChatActionBlocks
     public function syncBatch(string $batch): void
     {
         $actions = AgentProposedAction::query()->forBatch($batch)->get()->keyBy('id');
-        $message = ChatMessage::find($actions->first()?->metadata['chat_message_id'] ?? null);
+        $first = $actions->first();
+        $message = $first === null ? null : $this->messageFor($first);
         if ($message === null) {
             return;
         }
@@ -58,9 +60,21 @@ class ChatActionBlocks
      * Run a mutator over every block on a message, persisting once if any block
      * changed. Comparing by value keeps each mutator simple and side-effect-free.
      */
-    private function rewriteBlocks(ChatMessage $message, callable $mutator): bool
+    private function messageFor(AgentProposedAction $action): ChatMessage|Message|null
     {
-        $result = $message->result ?? [];
+        $replyId = $action->metadata['import_reply_id'] ?? null;
+
+        return $replyId !== null
+            ? Message::find($replyId)
+            : ChatMessage::find($action->metadata['chat_message_id'] ?? null);
+    }
+
+    /**
+     * A chat message keeps its blocks in its result; an import reply keeps them in its metadata.
+     */
+    private function rewriteBlocks(ChatMessage|Message $message, callable $mutator): bool
+    {
+        $result = ($message instanceof Message ? $message->metadata : $message->result) ?? [];
         $blocks = $result['blocks'] ?? [];
 
         if (! is_array($blocks)) {
@@ -81,7 +95,7 @@ class ChatActionBlocks
 
         if ($changed) {
             $result['blocks'] = $blocks;
-            $message->update(['result' => $result]);
+            $message->update([$message instanceof Message ? 'metadata' : 'result' => $result]);
         }
 
         return $changed;

@@ -28,6 +28,68 @@ class SuggestionEnricherTest extends TestCase
         $this->user = User::factory()->create();
     }
 
+    private function reply(string $text): TextResponse
+    {
+        return new TextResponse(
+            steps: collect([]),
+            text: $text,
+            finishReason: FinishReason::Stop,
+            toolCalls: [],
+            toolResults: [],
+            usage: new Usage(0, 0),
+            meta: new Meta('fake', 'fake'),
+            messages: collect([]),
+        );
+    }
+
+    public function test_a_long_statement_is_enriched_in_batches_and_a_failed_batch_keeps_only_its_rows(): void
+    {
+        $rows = array_map(fn ($i) => new TransactionSuggestion(amount: 100 + $i, currency: 'UBA', type: 'expense', description: "BANK TO PUSH {$i}"), range(1, 45));
+        $first = array_fill(0, 40, ['party' => 'UBA', 'currency' => null]);
+        $first[0]['currency'] = 'XAF';
+        $fake = Prism::fake([
+            $this->reply(json_encode(['transactions' => $first, 'proposed_rules' => []])),
+            $this->reply('not json'),
+        ]);
+
+        $result = $this->enricher->enrich($rows, $this->user);
+
+        $fake->assertCallCount(2);
+        $this->assertCount(45, $result);
+        $this->assertSame('UBA', $result[0]->party);
+        $this->assertSame('XAF', $result[0]->currency);
+        $this->assertNull($result[1]->currency);
+        $this->assertSame('BANK TO PUSH 41', $result[40]->description);
+        $this->assertNull($result[40]->party);
+    }
+
+    public function test_the_model_sees_no_currency_for_a_word_that_is_not_one(): void
+    {
+        $fake = Prism::fake([$this->reply(json_encode(['transactions' => [['currency' => 'XAF']], 'proposed_rules' => []]))]);
+
+        $result = $this->enricher->enrich([new TransactionSuggestion(amount: 5000, currency: 'OUT', type: 'expense', description: 'CASH OUT')], $this->user);
+
+        $fake->assertRequest(fn ($requests) => $this->assertStringContainsString('"currency":null', $requests[0]->prompt()));
+        $this->assertSame('XAF', $result[0]->currency);
+    }
+
+    public function test_names_the_model_picks_are_linked_to_the_users_records(): void
+    {
+        $wallet = $this->user->wallets()->create(['name' => 'MoMo', 'currency' => 'XAF', 'type' => 'mobile']);
+        $household = $this->user->categories()->create(['name' => 'Household', 'type' => 'expense']);
+        $this->user->categories()->create(['name' => 'Household', 'type' => 'income']);
+        Prism::fake([$this->reply(json_encode(['transactions' => [
+            ['wallet' => 'momo', 'category' => 'Household', 'party' => 'Nobody'],
+        ], 'proposed_rules' => []]))]);
+
+        $result = $this->enricher->enrich([new TransactionSuggestion(amount: 15000, currency: 'XAF', type: 'expense', description: 'ENEO')], $this->user);
+
+        $this->assertSame($wallet->id, $result[0]->walletId);
+        $this->assertSame($household->id, $result[0]->categoryId);
+        $this->assertNull($result[0]->partyId);
+        $this->assertSame('Nobody', $result[0]->party);
+    }
+
     public function test_empty_suggestions_returns_empty(): void
     {
         $result = $this->enricher->enrich([], $this->user);
@@ -36,7 +98,44 @@ class SuggestionEnricherTest extends TestCase
         $this->assertEmpty($result);
     }
 
-    public function test_enrichment_merges_wallet_category_party_from_llm(): void
+    public function test_object_response_preserves_pins_and_original_extraction_fields(): void
+    {
+        Prism::fake([
+            new TextResponse(
+                steps: collect([]),
+                text: json_encode(['transactions' => [['party' => 'Different', 'note_applied' => true]], 'proposed_rules' => []]),
+                finishReason: FinishReason::Stop,
+                toolCalls: [],
+                toolResults: [],
+                usage: new Usage(0, 0),
+                meta: new Meta('fake', 'fake'),
+                messages: collect([]),
+            ),
+        ]);
+        $original = new TransactionSuggestion(
+            amount: 2000,
+            currency: 'XAF',
+            type: 'expense',
+            party: 'Amanda',
+            partyId: 12,
+            fee: 8,
+            tax: 0,
+            reference: '00000000001',
+            skip: true,
+            matchedRules: [['rule_id' => 1, 'kind' => 'party_alias', 'pattern' => 'AMANDA', 'target_name' => 'Amanda']],
+        );
+        $result = $this->enricher->enrich([$original], $this->user);
+        $this->assertSame('Amanda', $result[0]->party);
+        $this->assertSame(12, $result[0]->partyId);
+        $this->assertSame(8.0, $result[0]->fee);
+        $this->assertSame('00000000001', $result[0]->reference);
+        $this->assertTrue($result[0]->skip);
+        $this->assertFalse($result[0]->noteApplied);
+        $this->assertSame($original->matchedRules, $result[0]->matchedRules);
+        $this->assertSame($original->toArray(), TransactionSuggestion::fromArray($original->toArray())->toArray());
+    }
+
+    public function test_legacy_bare_array_enrichment_merges_wallet_category_party_from_llm(): void
     {
         $this->user->wallets()->create([
             'name' => 'Main Checking',

@@ -10,6 +10,9 @@ use App\Services\IntegrationRegistry;
 use App\Support\UserOwnerResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\ServiceProvider;
+use App\Support\LongRunningProcesses;
+use Illuminate\Concurrency\ProcessDriver;
+use Illuminate\Support\Facades\Concurrency;
 use Kreait\Firebase\Contract\Messaging;
 use Kreait\Firebase\Factory;
 use WhileSmart\LaravelPluginEngine\Providers\PluginServiceProvider;
@@ -66,5 +69,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Carbon::serializeUsing(fn ($carbon) => $carbon->format('Y-m-d\TH:i:s\Z'));
+
+        // Concurrent tasks here wait on model calls, which outlast the default 60 second process limit.
+        Concurrency::extend('process', fn () => new ProcessDriver(new LongRunningProcesses()));
     }
 }

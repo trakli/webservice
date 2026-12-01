@@ -2,10 +2,16 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\DocumentReaderUnavailable;
 use App\Contracts\ProvidesExtractionContext;
+use App\Events\ImportSessionUpdated;
 use App\Models\ImportSession;
 use App\Services\DocumentProcessorManager;
+use App\Services\DocumentProcessors\RemoteDocumentProcessor;
 use App\Services\DuplicateDetectionService;
+use App\Services\ImportConversation;
+use App\Services\ImportRuleMatcher;
+use App\Services\ImportRuleStore;
 use App\Services\SuggestionEnricher;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -71,7 +77,9 @@ class AnalyzeImportJob implements ShouldQueue
             $session->update(['status' => 'extracting']);
 
             $processor = $processorManager->getProcessor($this->mimeType, $this->extension);
-            $suggestions = $processor->process($file, $user);
+            $suggestions = $processor instanceof RemoteDocumentProcessor
+                ? $processor->process($file, $user, $session->document_type, $session->notes)
+                : $processor->process($file, $user);
 
             $documentContext = $processor instanceof ProvidesExtractionContext
                 ? $processor->lastExtractionContext()
@@ -87,10 +95,14 @@ class AnalyzeImportJob implements ShouldQueue
                 return;
             }
 
+            $counterparties = array_map(fn ($row) => $row->party, $suggestions);
+
             // Stage 2: Enriching
             $session->update(['status' => 'enriching']);
 
-            $suggestions = $enricher->enrich($suggestions, $user, $documentContext);
+            $suggestions = app(ImportRuleMatcher::class)->apply($suggestions, $user);
+            $instructions = array_column(app(ImportRuleStore::class)->active($user, true), 'instruction');
+            $suggestions = $enricher->enrich($suggestions, $user, $documentContext, $session->notes, $instructions, $session->document_type);
 
             // Stage 3: Checking duplicates
             $session->update(['status' => 'checking']);
@@ -101,6 +113,7 @@ class AnalyzeImportJob implements ShouldQueue
             $suggestionsData = [];
             foreach ($suggestions as $i => $suggestion) {
                 $entry = $suggestion->toArray();
+                $entry['counterparty'] = $counterparties[$i] ?? null;
                 $entry['duplicate'] = $duplicates[$i]?->toArray();
                 $suggestionsData[] = $entry;
             }
@@ -109,10 +122,13 @@ class AnalyzeImportJob implements ShouldQueue
                 'status' => 'ready',
                 'suggestions' => $suggestionsData,
                 'metadata' => [
+                    'proposed_rules' => $enricher->proposedRules,
                     'total_suggestions' => count($suggestions),
                     'duplicates_found' => count(array_filter($duplicates)),
                 ],
             ]);
+        } catch (DocumentReaderUnavailable $e) {
+            $session->update(['status' => 'failed', 'metadata' => ['error' => $e->getMessage()]]);
         } catch (\Throwable $e) {
             Log::error('AnalyzeImportJob failed', [
                 'session_id' => $this->sessionId,
@@ -124,6 +140,9 @@ class AnalyzeImportJob implements ShouldQueue
                 'metadata' => ['error' => 'Analysis failed: ' . $e->getMessage()],
             ]);
         } finally {
+            $session->refresh();
+            app(ImportConversation::class)->resume($session);
+            ImportSessionUpdated::safely($session->id, $session->revision, array_column($session->suggestions ?? [], 'id'), 'assistant');
             $this->cleanup();
         }
     }

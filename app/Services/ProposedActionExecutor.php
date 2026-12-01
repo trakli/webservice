@@ -35,6 +35,8 @@ class ProposedActionExecutor
             'wallet.create' => $this->createOwned($action, $action->owner->wallets()),
             'category.create' => $this->createOwned($action, $action->owner->categories()),
             'party.create' => $this->createOwned($action, $action->owner->parties()),
+            'import_rule.create' => $this->createImportRule($action),
+            'import_rule.toggle' => $this->toggleImportRule($action),
             'group.create' => $this->createOwned($action, $action->owner->groups()),
             'reminder.create' => $this->createOwned($action, $action->owner->reminders()),
             'budget.create' => $this->createBudget($action),
@@ -43,6 +45,25 @@ class ProposedActionExecutor
             'refund.create' => $this->createRefund($action),
             default => throw new RuntimeException("Unsupported action type: {$action->action_type}"),
         });
+    }
+
+    private function toggleImportRule(AgentProposedAction $action): Model
+    {
+        app(ImportRuleStore::class)->update($action->owner, $action->payload['rule_id'], ['active' => $action->payload['active']]);
+
+        return $this->importRulesConfiguration($action);
+    }
+
+    private function createImportRule(AgentProposedAction $action): Model
+    {
+        app(ImportRuleStore::class)->create($action->owner, $action->payload);
+
+        return $this->importRulesConfiguration($action);
+    }
+
+    private function importRulesConfiguration(AgentProposedAction $action): Model
+    {
+        return $action->owner->configurations()->where('key', ImportRuleStore::KEY)->firstOrFail();
     }
 
     private function changeWorkspace(AgentProposedAction $action): Model

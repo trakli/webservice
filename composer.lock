@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "96bb2be328a9a328747995c976e24966",
+    "content-hash": "9909807b81fb6acf10624efdcd342939",
     "packages": [
         {
             "name": "barryvdh/laravel-dompdf",
@@ -13515,6 +13515,60 @@
                 "source": "https://github.com/whilesmartphp/eloquent-client-credentials/tree/v0.3.0"
             },
             "time": "2026-11-29T14:02:51+00:00"
+        },
+        {
+            "name": "whilesmart/eloquent-conversations",
+            "version": "1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/whilesmartphp/eloquent-conversations.git",
+                "reference": "ff34f029ecda98938119c283415dc5aaa1cb91dc"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/whilesmartphp/eloquent-conversations/zipball/ff34f029ecda98938119c283415dc5aaa1cb91dc",
+                "reference": "ff34f029ecda98938119c283415dc5aaa1cb91dc",
+                "shasum": ""
+            },
+            "require": {
+                "laravel/framework": "^11.0|^12.0",
+                "php": "^8.2",
+                "whilesmart/eloquent-owner-access": "^1.0"
+            },
+            "require-dev": {
+                "fakerphp/faker": "^1.24",
+                "laravel/pint": "^1.22",
+                "orchestra/testbench": "^9.0|^10.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Whilesmart\\Conversations\\ConversationsServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Whilesmart\\Conversations\\": "src/",
+                    "Whilesmart\\Conversations\\Database\\Factories\\": "database/factories/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Whilesmart Team"
+                }
+            ],
+            "description": "Polymorphic conversations (chatrooms) with messages and participants for Laravel applications.",
+            "support": {
+                "issues": "https://github.com/whilesmartphp/eloquent-conversations/issues",
+                "source": "https://github.com/whilesmartphp/eloquent-conversations/tree/v1.0.0"
+            },
+            "time": "2026-08-03T16:57:51+00:00"
         },
         {
             "name": "whilesmart/eloquent-engagement",
