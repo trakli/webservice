@@ -169,6 +169,11 @@ class ActiveMonthSeeder extends Seeder
             ]);
         }
 
+        $transferAt = $thisMonth->copy()->addDay()->setTime(19, 30);
+        if ($transferAt->isFuture()) {
+            $transferAt = $lastMonth->copy()->addDay()->setTime(19, 30);
+        }
+
         app(TransferService::class)->transfer(
             amountToSend: 300,
             fromWallet: $wallets['Main Checking']->fresh(),
@@ -176,7 +181,7 @@ class ActiveMonthSeeder extends Seeder
             toWallet: $wallets['Dollar Savings']->fresh(),
             user: $user,
             exchangeRate: 1.087,
-            datetime: $thisMonth->copy()->addDay()->setTime(19, 30)->toDateTimeString(),
+            datetime: $transferAt->toDateTimeString(),
         );
 
         $this->budgets($user, $categories, $thisMonth);

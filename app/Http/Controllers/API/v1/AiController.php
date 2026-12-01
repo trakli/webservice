@@ -13,9 +13,11 @@ use App\Models\User;
 use App\Services\AiService;
 use App\Services\ChatActionBlocks;
 use App\Services\FileService;
+use App\Services\ImportConversation;
 use App\Services\ProposedActionExecutor;
 use App\Services\ProposedActionOverrides;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 use Whilesmart\Activities\Models\Activity;
@@ -28,6 +30,7 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Whilesmart\Agents\Registries\ToolRegistry;
 use Whilesmart\Agents\ValueObjects\ToolContext;
+use Whilesmart\Conversations\Models\Conversation;
 
 /**
  * @SuppressWarnings(PHPMD.CouplingBetweenObjects)
@@ -214,6 +217,15 @@ class AiController extends ApiController
         AgentProposedAction $action,
         ProposedActionExecutor $executor
     ): JsonResponse {
+        return $this->confirmActionFrom($request, $chat, $action, $executor);
+    }
+
+    public function confirmActionFrom(
+        Request $request,
+        Model $chat,
+        AgentProposedAction $action,
+        ProposedActionExecutor $executor
+    ): JsonResponse {
         $user = $request->user();
         $this->authorizeAction($user, $chat, $action);
 
@@ -313,11 +325,17 @@ class AiController extends ApiController
      * transaction or transfer create ends the chain), and a cap on turns since
      * the last real user message guards against a runaway loop.
      */
-    private function continueChainAfterCreate(ChatSession $chat, AgentProposedAction $action): void
+    private function continueChainAfterCreate(Model $chat, AgentProposedAction $action): void
     {
         $prerequisites = ['wallet.create', 'category.create', 'party.create'];
 
         if (! in_array($action->action_type, $prerequisites, true)) {
+            return;
+        }
+
+        if ($chat instanceof Conversation) {
+            app(ImportConversation::class)->continueAfterAction($chat);
+
             return;
         }
 
@@ -358,6 +376,11 @@ class AiController extends ApiController
     )]
     public function rejectAction(Request $request, ChatSession $chat, AgentProposedAction $action): JsonResponse
     {
+        return $this->rejectActionFrom($request, $chat, $action);
+    }
+
+    public function rejectActionFrom(Request $request, Model $chat, AgentProposedAction $action): JsonResponse
+    {
         $user = $request->user();
         $this->authorizeAction($user, $chat, $action);
 
@@ -387,6 +410,15 @@ class AiController extends ApiController
     public function confirmActionBatch(
         Request $request,
         ChatSession $chat,
+        string $batch,
+        ProposedActionExecutor $executor
+    ): JsonResponse {
+        return $this->confirmActionBatchFrom($request, $chat, $batch, $executor);
+    }
+
+    public function confirmActionBatchFrom(
+        Request $request,
+        Model $chat,
         string $batch,
         ProposedActionExecutor $executor
     ): JsonResponse {
@@ -460,6 +492,11 @@ class AiController extends ApiController
     )]
     public function rejectActionBatch(Request $request, ChatSession $chat, string $batch): JsonResponse
     {
+        return $this->rejectActionBatchFrom($request, $chat, $batch);
+    }
+
+    public function rejectActionBatchFrom(Request $request, Model $chat, string $batch): JsonResponse
+    {
         $user = $request->user();
         $this->authorizeOwnership($user, $chat);
 
@@ -491,14 +528,14 @@ class AiController extends ApiController
      *
      * @return \Illuminate\Database\Eloquent\Collection<int, AgentProposedAction>
      */
-    private function batchMembers(User $user, ChatSession $chat, string $batch): Collection
+    private function batchMembers(User $user, Model $chat, string $batch): Collection
     {
         return AgentProposedAction::query()
             ->forBatch($batch)
             ->where('owner_type', $user->getMorphClass())
             ->where('owner_id', $user->getAuthIdentifier())
-            ->where('source_type', (new ChatSession())->getMorphClass())
-            ->where('source_id', $chat->id)
+            ->where('source_type', $chat->getMorphClass())
+            ->where('source_id', $chat->getKey())
             ->orderBy('id')
             ->get();
     }
@@ -599,14 +636,14 @@ class AiController extends ApiController
         ]);
     }
 
-    private function authorizeOwnership(User $user, ChatSession $session): void
+    private function authorizeOwnership(User $user, Model $session): void
     {
         if (! $session->owner?->is($user)) {
             abort(Response::HTTP_NOT_FOUND, 'Chat session not found.');
         }
     }
 
-    private function authorizeAction(User $user, ChatSession $chat, AgentProposedAction $action): void
+    private function authorizeAction(User $user, Model $chat, AgentProposedAction $action): void
     {
         $this->authorizeOwnership($user, $chat);
 
@@ -615,7 +652,7 @@ class AiController extends ApiController
         }
     }
 
-    private function recordActivity(User $user, ChatSession $chat, AgentProposedAction $action, $resource): void
+    private function recordActivity(User $user, Model $chat, AgentProposedAction $action, $resource): void
     {
         Activity::create([
             'actor_type' => $user->getMorphClass(),

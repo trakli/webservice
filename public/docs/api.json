@@ -2502,6 +2502,11 @@
                                         "type": "string",
                                         "format": "binary"
                                     },
+                                    "notes": {
+                                        "type": "string",
+                                        "maxLength": 2000,
+                                        "nullable": true
+                                    },
                                     "document_type": {
                                         "type": "string",
                                         "enum": [
@@ -2545,12 +2550,20 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "session_id",
-                                    "accepted"
+                                    "session_id"
                                 ],
                                 "properties": {
+                                    "save_rules": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/ImportRuleInput"
+                                        }
+                                    },
                                     "session_id": {
                                         "type": "integer"
+                                    },
+                                    "accept_all_unskipped": {
+                                        "type": "boolean"
                                     },
                                     "accepted": {
                                         "type": "array",
@@ -2671,6 +2684,13 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "since_revision",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
                 ],
                 "responses": {
@@ -2704,6 +2724,529 @@
                     },
                     "404": {
                         "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/suggestions": {
+            "patch": {
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Edit the Trakli import review",
+                "operationId": "4238d32ce202ad2bcaecfd0c8de405c1",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "changes"
+                                ],
+                                "properties": {
+                                    "revision": {
+                                        "type": "integer"
+                                    },
+                                    "changes": {
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "ids",
+                                                "set"
+                                            ],
+                                            "properties": {
+                                                "ids": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "set": {
+                                                    "properties": {
+                                                        "amount": {
+                                                            "type": "number",
+                                                            "nullable": true
+                                                        },
+                                                        "fee": {
+                                                            "type": "number",
+                                                            "minimum": 0,
+                                                            "nullable": true
+                                                        },
+                                                        "type": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "income",
+                                                                "expense"
+                                                            ],
+                                                            "nullable": true
+                                                        },
+                                                        "description": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                        },
+                                                        "date": {
+                                                            "type": "string",
+                                                            "format": "date",
+                                                            "nullable": true
+                                                        },
+                                                        "wallet_id": {
+                                                            "type": "integer",
+                                                            "nullable": true
+                                                        },
+                                                        "party_id": {
+                                                            "type": "integer",
+                                                            "nullable": true
+                                                        },
+                                                        "category_id": {
+                                                            "type": "integer",
+                                                            "nullable": true
+                                                        },
+                                                        "skip": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Updated suggestions and revision"
+                    },
+                    "422": {
+                        "description": "Invalid review change"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/conversation": {
+            "get": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "The conversation an import owns, oldest message first",
+                "operationId": "ef1e84c167a7359fb4e80f989f6fdf59",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Conversation id and messages"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/conversation/messages": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Ask the assistant to change this import",
+                "operationId": "dd7f731c0458c4c2e033c64f8d49e463",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "content"
+                                ],
+                                "properties": {
+                                    "content": {
+                                        "type": "string",
+                                        "maxLength": 2000
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Message saved and the reply queued"
+                    },
+                    "422": {
+                        "description": "The import is not ready for review"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/replies/{reply}/changes/{change}/undo": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Undo one batch of assistant edits on an import review",
+                "description": "Rows edited again after the batch keep their newer values and are reported as kept.",
+                "operationId": "301f11eae836f36ba1ab4f08a2f58011",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "reply",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "change",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rows restored"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    },
+                    "422": {
+                        "description": "Already undone or the import is no longer editable"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/actions/{action}/confirm": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Confirm something the assistant proposed while working on this import",
+                "operationId": "1732ceeca21714d087fcca595031dd60",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "action",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Action executed"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/actions/{action}/reject": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Dismiss something the assistant proposed while working on this import",
+                "operationId": "f00dcc5f39ca27863de16e138afc9c63",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "action",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Action dismissed"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/actions/batches/{batch}/confirm": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Confirm a batch the assistant proposed while working on this import",
+                "operationId": "166827f10b4250d5bc15667cdf9080c4",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "batch",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Batch processed"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import/sessions/{id}/actions/batches/{batch}/reject": {
+            "post": {
+                "tags": [
+                    "Import conversation"
+                ],
+                "summary": "Dismiss a batch the assistant proposed while working on this import",
+                "operationId": "d78a120ae5c5af27c0a1c26cb2b0cc50",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "batch",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Batch dismissed"
+                    },
+                    "404": {
+                        "description": "Not found"
+                    }
+                }
+            }
+        },
+        "/import-rules": {
+            "get": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "96bee7290c6efa6186391a80091347f0",
+                "responses": {
+                    "200": {
+                        "description": "All saved rules in the standard success envelope"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "b795a2d0548651e06b439257373d5f98",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ImportRuleInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Rule created"
+                    },
+                    "422": {
+                        "description": "Invalid rule or target"
+                    }
+                }
+            }
+        },
+        "/import-rules/{id}": {
+            "get": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "fc6de7caaf27e4e2902a86b281a09947",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rule details"
+                    },
+                    "404": {
+                        "description": "Rule not found"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "a9f8e5a728a05d71f17896af4c6f4641",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ImportRuleInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Rule updated"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "dd1c28a84c5bf9250e471f68e1654a45",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rule deleted"
+                    },
+                    "404": {
+                        "description": "Rule not found"
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Import rules"
+                ],
+                "operationId": "694af56095ae7416345e6ea91ccdf03f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ImportRuleInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Rule updated"
+                    },
+                    "422": {
+                        "description": "Invalid rule or target"
                     }
                 }
             }
@@ -5897,6 +6440,70 @@
     },
     "components": {
         "schemas": {
+            "ImportRuleInput": {
+                "description": "Matching rules require a field, mode and pattern. Alias and hint rules require a target of the corresponding type owned by the caller. Instructions require instruction text and no matching fields. Skip and instruction rules have no target.",
+                "required": [
+                    "kind"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "party_alias",
+                            "category_hint",
+                            "wallet_hint",
+                            "skip",
+                            "instruction"
+                        ]
+                    },
+                    "match_field": {
+                        "type": "string",
+                        "enum": [
+                            "description",
+                            "counterparty",
+                            "any"
+                        ],
+                        "nullable": true
+                    },
+                    "match_mode": {
+                        "type": "string",
+                        "enum": [
+                            "contains",
+                            "exact",
+                            "starts_with"
+                        ],
+                        "nullable": true
+                    },
+                    "pattern": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "nullable": true
+                    },
+                    "target_type": {
+                        "type": "string",
+                        "enum": [
+                            "party",
+                            "category",
+                            "wallet"
+                        ],
+                        "nullable": true
+                    },
+                    "target_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "instruction": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "nullable": true
+                    },
+                    "active": {
+                        "type": "boolean",
+                        "default": true
+                    }
+                },
+                "type": "object"
+            },
             "Budget": {
                 "properties": {
                     "id": {
@@ -6975,6 +7582,14 @@
         {
             "name": "Files",
             "description": "Endpoints for accessing files"
+        },
+        {
+            "name": "Import conversation",
+            "description": "Talk to the assistant about one import while reviewing it"
+        },
+        {
+            "name": "Import rules",
+            "description": "Saved Trakli import instructions and mappings"
         },
         {
             "name": "Integration",
