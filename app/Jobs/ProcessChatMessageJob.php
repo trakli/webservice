@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Throwable;
+use App\Support\Locale;
 
 class ProcessChatMessageJob implements ShouldQueue
 {
@@ -36,11 +37,8 @@ class ProcessChatMessageJob implements ShouldQueue
     {
         $this->assistantMessage->update(['status' => ChatMessage::STATUS_PROCESSING]);
 
-        $userMessage = $this->assistantMessage->session->messages()
-            ->reorder('id', 'desc')
-            ->where('role', ChatMessage::ROLE_USER)
-            ->where('id', '<', $this->assistantMessage->id)
-            ->first();
+        $userMessage = $this->question();
+        app()->setLocale(Locale::resolve($userMessage?->language, $this->owner()));
 
         if ($userMessage === null) {
             $this->markFailed(__('No question found for this assistant message.'));
@@ -148,6 +146,7 @@ class ProcessChatMessageJob implements ShouldQueue
             'message_id' => $this->assistantMessage->id,
             'message' => $exception?->getMessage(),
         ]);
+        app()->setLocale(Locale::resolve($this->question()?->language, $this->owner()));
 
         $this->markFailed(
             $exception?->getMessage() ?? __('AI service is currently unavailable. Please try again later.')
@@ -192,6 +191,15 @@ class ProcessChatMessageJob implements ShouldQueue
      * The entity that owns this conversation: the user today, a shared
      * workspace or couple once those land. Usage and limits are keyed on it.
      */
+    private function question(): ?ChatMessage
+    {
+        return $this->assistantMessage->session->messages()
+            ->reorder('id', 'desc')
+            ->where('role', ChatMessage::ROLE_USER)
+            ->where('id', '<', $this->assistantMessage->id)
+            ->first();
+    }
+
     private function owner(): ?Model
     {
         return $this->assistantMessage->session->owner;
