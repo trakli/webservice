@@ -13,6 +13,7 @@ use App\Services\ImportConversation;
 use App\Services\ImportRuleMatcher;
 use App\Services\ImportRuleStore;
 use App\Services\SuggestionEnricher;
+use App\Support\Locale;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -57,6 +58,7 @@ class AnalyzeImportJob implements ShouldQueue
         }
 
         $user = $session->user;
+        app()->setLocale(Locale::resolve($session->conversation?->metadata['language'] ?? null, $user));
 
         try {
             $filePath = Storage::path($this->storedFilePath);
@@ -65,7 +67,7 @@ class AnalyzeImportJob implements ShouldQueue
                 Log::error('AnalyzeImportJob: file not found', ['path' => $filePath]);
                 $session->update([
                     'status' => 'failed',
-                    'metadata' => ['error' => 'Uploaded file not found'],
+                    'metadata' => ['error' => __('Uploaded file not found')],
                 ]);
 
                 return;
@@ -88,7 +90,7 @@ class AnalyzeImportJob implements ShouldQueue
             if (empty($suggestions)) {
                 $session->update([
                     'status' => 'failed',
-                    'metadata' => ['error' => 'No transactions could be extracted from this document.'],
+                    'metadata' => ['error' => __('No transactions could be extracted from this document.')],
                 ]);
                 $this->cleanup();
 
@@ -137,7 +139,7 @@ class AnalyzeImportJob implements ShouldQueue
 
             $session->update([
                 'status' => 'failed',
-                'metadata' => ['error' => 'Analysis failed: ' . $e->getMessage()],
+                'metadata' => ['error' => __('Analysis failed: :reason', ['reason' => $e->getMessage()])],
             ]);
         } finally {
             $session->refresh();

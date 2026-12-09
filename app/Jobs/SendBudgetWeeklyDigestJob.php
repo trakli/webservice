@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use App\Support\Locale;
 
 class SendBudgetWeeklyDigestJob implements ShouldQueue
 {
@@ -34,6 +35,7 @@ class SendBudgetWeeklyDigestJob implements ShouldQueue
         if ($user->getConfigValue('budget-weekly-digest-enabled') === false) {
             return;
         }
+        app()->setLocale(Locale::resolve(null, $user));
 
         $workspaceIds = $user->workspaces()->where('is_active', true)->pluck('workspaces.id');
         $budgets = \App\Models\Budget::where('is_active', true)->where(function ($query) use ($user, $workspaceIds) {

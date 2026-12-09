@@ -173,6 +173,20 @@ class ImportAssistantTest extends TestCase
             ->assertJsonPath('data.metadata.error', 'The document reader could not be reached. Try again in a few minutes.');
     }
 
+    public function test_an_import_reports_its_failure_in_the_language_it_was_started_in(): void
+    {
+        config(['services.document_processor.url' => 'https://reader.test/extract', 'ingester.base_url' => null]);
+        \Illuminate\Support\Facades\Http::fake(['https://reader.test/*' => \Illuminate\Support\Facades\Http::failedConnection()]);
+        $english = 'The document reader could not be reached. Try again in a few minutes.';
+
+        $id = $this->post('/api/v1/import/analyze', ['file' => UploadedFile::fake()->create('MoMo Statement.pdf', 100, 'application/pdf')], ['Accept-Language' => 'fr'])
+            ->assertOk()->json('data.id');
+
+        $error = $this->getJson("/api/v1/import/sessions/{$id}")->assertOk()->json('data.metadata.error');
+        $this->assertSame(__($english, [], 'fr'), $error);
+        $this->assertNotSame($english, $error);
+    }
+
     public function test_the_assistant_waits_for_the_rows_before_taking_questions(): void
     {
         $session = $this->analyze([], "amount,currency,type,party,wallet,category,description,date\n");
