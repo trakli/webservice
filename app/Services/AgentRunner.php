@@ -6,6 +6,7 @@ use App\Ai\BlockBuilder;
 use App\Ai\BlockCollector;
 use App\Events\ChatTurnEvent;
 use App\Models\ChatMessage;
+use App\Models\User;
 use Whilesmart\Agents\Enums\StreamEventType;
 use Whilesmart\Agents\Facades\Agents;
 use Whilesmart\Agents\ValueObjects\AgentStreamEvent;
@@ -34,14 +35,24 @@ class AgentRunner
             return ['ok' => false, 'error' => __('No user found for this message.')];
         }
 
-        $context = ToolContext::forUser(
+        return $this->runTurn(
             $user,
             $userMessage->language ?? app()->getLocale(),
-            [
-                'chat_session_id' => $userMessage->chat_session_id,
-                'chat_message_id' => $assistantMessage?->id,
-            ],
+            $this->buildInput($userMessage),
+            ['chat_session_id' => $userMessage->chat_session_id, 'chat_message_id' => $assistantMessage?->id],
+            fn (string $label) => $this->reportProgress($assistantMessage, $label),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $extras  values the tools read from their context
+     * @param  (callable(string): void)|null  $onStep  called with a readable label as the agent works
+     * @return array{ok: bool, text?: string, blocks?: array<int, array<string, mixed>>,
+     *               tool_calls?: array<int, mixed>, usage?: array<string, int>, error?: string}
+     */
+    public function runTurn(User $user, string $language, string $input, array $extras, ?callable $onStep = null): array
+    {
+        $context = ToolContext::forUser($user, $language, $extras);
 
         // Bind a fresh collector for this run so render tools accumulate into it.
         $collector = new BlockCollector();
@@ -49,9 +60,17 @@ class AgentRunner
 
         $result = Agents::stream(
             'trakli',
-            $this->buildInput($userMessage),
+            $input,
             $context,
-            fn (AgentStreamEvent $event) => $this->reportProgress($assistantMessage, $event),
+            function (AgentStreamEvent $event) use ($onStep) {
+                if ($onStep === null || $event->type !== StreamEventType::ToolCall || $event->toolName === null) {
+                    return;
+                }
+                $label = $this->progressLabel($event->toolName);
+                if ($label !== null) {
+                    $onStep($label);
+                }
+            },
         );
 
         if (! $result->ok) {
@@ -91,14 +110,9 @@ class AgentRunner
      * Consecutive identical labels collapse (the model emits several render_*
      * calls in a row that all mean "building the report").
      */
-    private function reportProgress(?ChatMessage $assistantMessage, AgentStreamEvent $event): void
+    private function reportProgress(?ChatMessage $assistantMessage, string $label): void
     {
-        if ($assistantMessage === null || $event->type !== StreamEventType::ToolCall || $event->toolName === null) {
-            return;
-        }
-
-        $label = $this->progressLabel($event->toolName);
-        if ($label === null) {
+        if ($assistantMessage === null) {
             return;
         }
 
@@ -120,7 +134,7 @@ class AgentRunner
         }
     }
 
-    private function progressLabel(string $tool): ?string
+    public function progressLabel(string $tool): ?string
     {
         if (str_starts_with($tool, 'render_') || $tool === 'open_canvas' || $tool === 'update_canvas') {
             return __('Putting your report together');

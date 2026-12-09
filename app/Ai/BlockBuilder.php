@@ -230,4 +230,35 @@ class BlockBuilder
             'file_name' => $fileName,
         ], fn ($value) => $value !== null);
     }
+
+    /**
+     * A batch of draft import rows the assistant just edited, with what undo and remember need.
+     *
+     * @return array<string, mixed>
+     */
+    /**
+     * @param  list<array<string, mixed>>  $rows  the first changed rows, each with its own before and after
+     */
+    public function importChange(
+        int $importSessionId,
+        ?int $replyId,
+        ?int $changeIndex,
+        int $changed,
+        array $set,
+        ?array $rule,
+        array $rows = [],
+    ): array {
+        $undoable = $replyId !== null && $changeIndex !== null;
+
+        return array_filter([
+            'type' => 'import_change',
+            'import_session_id' => $importSessionId,
+            'reply_id' => $undoable ? $replyId : null,
+            'change' => $undoable ? $changeIndex : null,
+            'changed' => $changed,
+            'set' => $set,
+            'rule' => $rule,
+            'rows' => $rows === [] ? null : $rows,
+        ], fn ($value) => $value !== null);
+    }
 }

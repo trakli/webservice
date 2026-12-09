@@ -31,4 +31,20 @@ return [
         'client_id' => env('SMARTPINGS_CLIENT_ID'),
         'secret_id' => env('SMARTPINGS_SECRET_ID'),
     ],
+
+    'email_login' => [
+        'enabled' => env('USER_AUTH_EMAIL_LOGIN_ENABLED', true),
+        'create_users' => env('USER_AUTH_EMAIL_LOGIN_CREATE_USERS', true),
+        'url' => env('USER_AUTH_EMAIL_LOGIN_URL'),
+        'code_expiry_minutes' => env('USER_AUTH_EMAIL_LOGIN_CODE_EXPIRY_MINUTES', 10),
+        'link_expiry_minutes' => env('USER_AUTH_EMAIL_LOGIN_LINK_EXPIRY_MINUTES', 15),
+        'attempts' => env('USER_AUTH_EMAIL_LOGIN_ATTEMPTS', 5),
+        'rate_limits' => [
+            'minutes' => env('USER_AUTH_EMAIL_LOGIN_RATE_MINUTES', 1),
+            'issue_ip' => env('USER_AUTH_EMAIL_LOGIN_ISSUE_IP_LIMIT', 10),
+            'issue_email' => env('USER_AUTH_EMAIL_LOGIN_ISSUE_EMAIL_LIMIT', 3),
+            'verify_ip' => env('USER_AUTH_EMAIL_LOGIN_VERIFY_IP_LIMIT', 20),
+            'verify_email' => env('USER_AUTH_EMAIL_LOGIN_VERIFY_EMAIL_LIMIT', 5),
+        ],
+    ],
 ];

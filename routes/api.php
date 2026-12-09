@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\RecordCheckInStreak;
+use App\Http\Controllers\API\VersionController;
 use App\Http\Controllers\API\v1\AccountController;
 use App\Http\Controllers\API\v1\Admin\FeedbackController as AdminFeedbackController;
 use App\Http\Controllers\API\v1\Admin\MetricsController as AdminMetricsController;
@@ -17,6 +17,7 @@ use App\Http\Controllers\API\v1\FeedbackController;
 use App\Http\Controllers\API\v1\FileController;
 use App\Http\Controllers\API\v1\GroupController;
 use App\Http\Controllers\API\v1\ImportController;
+use App\Http\Controllers\API\v1\ImportConversationController;
 use App\Http\Controllers\API\v1\IntegrationController;
 use App\Http\Controllers\API\v1\McpTokenController;
 use App\Http\Controllers\API\v1\NotificationController;
@@ -29,7 +30,7 @@ use App\Http\Controllers\API\v1\TransactionRefundController;
 use App\Http\Controllers\API\v1\TransferController;
 use App\Http\Controllers\API\v1\UserController;
 use App\Http\Controllers\API\v1\WalletController;
-use App\Http\Controllers\API\VersionController;
+use App\Http\Middleware\RecordCheckInStreak;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -102,9 +103,21 @@ Route::group(['prefix' => 'v1', 'middleware' => ['auth:sanctum', RecordCheckInSt
     Route::apiResource('categories', CategoryController::class);
 
     // Advanced import routes (analyze → review → confirm)
+    Route::apiResource('import-rules', \App\Http\Controllers\API\v1\ImportRuleController::class);
     Route::post('import/analyze', [ImportController::class, 'analyze']);
     Route::post('import/confirm', [ImportController::class, 'confirm']);
     Route::get('import/sessions', [ImportController::class, 'getSessions']);
+    Route::patch('import/sessions/{id}/suggestions', [ImportController::class, 'updateSuggestions']);
+    Route::get('import/sessions/{id}/conversation', [ImportConversationController::class, 'show']);
+    Route::post('import/sessions/{id}/conversation/messages', [ImportConversationController::class, 'ask']);
+    Route::post(
+        'import/sessions/{id}/replies/{reply}/changes/{change}/undo',
+        [ImportConversationController::class, 'undo']
+    );
+    Route::post('import/sessions/{id}/actions/batches/{batch}/confirm', [ImportConversationController::class, 'confirmBatch']);
+    Route::post('import/sessions/{id}/actions/batches/{batch}/reject', [ImportConversationController::class, 'rejectBatch']);
+    Route::post('import/sessions/{id}/actions/{action}/confirm', [ImportConversationController::class, 'confirmAction']);
+    Route::post('import/sessions/{id}/actions/{action}/reject', [ImportConversationController::class, 'rejectAction']);
     Route::get('import/sessions/{id}', [ImportController::class, 'getSession']);
     Route::delete('import/sessions/{id}', [ImportController::class, 'destroySession']);
 

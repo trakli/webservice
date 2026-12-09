@@ -14,7 +14,7 @@ class ActiveMonthSeeder extends Seeder
 {
     private array $wallets = [
         'Main Checking' => ['type' => 'bank', 'currency' => 'EUR', 'opening' => 1850, 'description' => 'Salary account'],
-        'Cash' => ['type' => 'cash', 'currency' => 'EUR', 'opening' => 380, 'description' => 'Pocket money'],
+        'Cash' => ['type' => 'cash', 'currency' => 'EUR', 'opening' => 720, 'description' => 'Pocket money'],
         'Dollar Savings' => ['type' => 'bank', 'currency' => 'USD', 'opening' => 3200, 'description' => 'Savings kept in dollars'],
     ];
 
@@ -48,6 +48,7 @@ class ActiveMonthSeeder extends Seeder
         ['name' => 'FiberNet', 'type' => 'business', 'description' => 'Home internet'],
         ['name' => 'Central Pharmacy', 'type' => 'business', 'description' => 'Pharmacy'],
         ['name' => 'Amara Okafor', 'type' => 'individual', 'description' => 'Flatmate'],
+        ['name' => 'Tomás Reyes', 'type' => 'individual', 'description' => 'Friend from the running club'],
     ];
 
     private function entries(): array
@@ -121,27 +122,56 @@ class ActiveMonthSeeder extends Seeder
         $wallets = $this->wallets($user);
         $categories = $this->categories($user);
         $parties = $this->parties($user);
-        $start = Carbon::today()->subDays(29);
+        $thisMonth = Carbon::today()->startOfMonth();
+        $lastMonth = $thisMonth->copy()->subMonth();
 
-        foreach ($this->entries() as [$day, $type, $category, $party, $wallet, $amount, $description]) {
-            $datetime = $start->copy()->addDays($day)->setTime(8 + ($day * 5) % 12, ($day * 17) % 60);
-            if ($datetime->isFuture()) {
-                $datetime = Carbon::now()->subMinutes(30);
+        foreach ([$lastMonth, $thisMonth] as $month) {
+            $previous = $month->equalTo($lastMonth);
+            foreach ($this->entries() as [$day, $type, $category, $party, $wallet, $amount, $description]) {
+                $datetime = $month->copy()->addDays($day - 1)->setTime(8 + ($day * 5) % 12, ($day * 17) % 60);
+                if ($datetime->isFuture()) {
+                    continue;
+                }
+
+                $transaction = $user->transactions()->create([
+                    'wallet_id' => $wallets[$wallet]->id,
+                    'party_id' => $party ? $parties[$party]->id : null,
+                    'amount' => $previous ? $this->lastMonthAmount($category, $day, $amount) : $amount,
+                    'type' => $type,
+                    'description' => $description,
+                    'datetime' => $datetime,
+                ]);
+
+                if ($category !== null) {
+                    $transaction->categories()->attach($categories[$category]->id);
+                }
             }
+        }
 
-            $transaction = $user->transactions()->create([
-
-                'wallet_id' => $wallets[$wallet]->id,
-                'party_id' => $party ? $parties[$party]->id : null,
+        $debts = [
+            [3, 'expense', 'debt_settled', 'Tomás Reyes', 120.00, 'Lent for his train ticket'],
+            [8, 'income', 'loan_received', 'Amara Okafor', 50.00, 'Borrowed for the concert tickets'],
+            [12, 'income', 'debt_owed', 'Tomás Reyes', 40.00, 'Paid back part of the train ticket'],
+        ];
+        foreach ($debts as [$day, $type, $intent, $party, $amount, $description]) {
+            $datetime = $thisMonth->copy()->addDays($day - 1)->setTime(18, 15);
+            if ($datetime->isFuture()) {
+                continue;
+            }
+            $user->transactions()->create([
+                'wallet_id' => $wallets['Cash']->id,
+                'party_id' => $parties[$party]->id,
                 'amount' => $amount,
                 'type' => $type,
+                'intent' => $intent,
                 'description' => $description,
                 'datetime' => $datetime,
             ]);
+        }
 
-            if ($category !== null) {
-                $transaction->categories()->attach($categories[$category]->id);
-            }
+        $transferAt = $thisMonth->copy()->addDay()->setTime(19, 30);
+        if ($transferAt->isFuture()) {
+            $transferAt = $lastMonth->copy()->addDay()->setTime(19, 30);
         }
 
         app(TransferService::class)->transfer(
@@ -151,8 +181,46 @@ class ActiveMonthSeeder extends Seeder
             toWallet: $wallets['Dollar Savings']->fresh(),
             user: $user,
             exchangeRate: 1.087,
-            datetime: $start->copy()->addDays(2)->setTime(19, 30)->toDateTimeString(),
+            datetime: $transferAt->toDateTimeString(),
         );
+
+        $this->budgets($user, $categories, $thisMonth);
+    }
+
+    /**
+     * Fixed bills repeat exactly; everyday spending drifts a little so the two months differ.
+     */
+    private function lastMonthAmount(?string $category, int $day, float $amount): float
+    {
+        if (in_array($category, ['Salary', 'Housing', 'Subscriptions', 'Utilities'], true)) {
+            return $amount;
+        }
+
+        $drift = [1.18, 0.86, 1.07, 0.93, 1.24, 0.9, 1.12][$day % 7];
+
+        return round($amount * ($category === 'Transportation' ? $drift * 0.8 : $drift), 2);
+    }
+
+    private function budgets(User $user, array $categories, Carbon $start): void
+    {
+        $plans = [
+            ['Food & Dining', 600],
+            ['Transportation', 120],
+            ['Shopping', 100],
+            ['Subscriptions', 30],
+            ['Utilities', 130],
+        ];
+
+        foreach ($plans as [$name, $amount]) {
+            $budget = $user->budgets()->create([
+                'name' => $name,
+                'amount' => $amount,
+                'currency' => 'EUR',
+                'period_type' => 'monthly',
+                'start_date' => $start->copy()->subMonths(3)->toDateString(),
+            ]);
+            $budget->categories()->attach($categories[$name]->id);
+        }
     }
 
     private function wallets(User $user): array

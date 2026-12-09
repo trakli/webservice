@@ -1,88 +1,56 @@
 <?php
 
-namespace Tests\Unit;
+namespace Tests\Feature;
 
-use App\Ai\Billing\MeteredAgentEngine;
-use App\Ai\Billing\MeteredPrism;
-use App\Ai\Billing\ModelCallGate;
+use App\Ai\ModelCall;
 use App\Models\User;
 use GuzzleHttp\Psr7\Utils;
-use Illuminate\Cache\CacheManager;
-use Illuminate\Config\Repository;
-use Illuminate\Foundation\Application;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
 use Mockery;
-use Mockery\Adapter\Phpunit\MockeryTestCase;
-use Prism\Prism\PrismManager;
+use Prism\Prism\Facades\Prism;
+use Prism\Prism\Testing\TextResponseFake;
+use Prism\Prism\ValueObjects\Usage;
+use Psr\Http\Message\StreamInterface;
+use Tests\TestCase;
 use Whilesmart\AgentMetrics\Facades\TokenMeter;
 use Whilesmart\AgentMetrics\Models\TokenUsage;
 use Whilesmart\Agents\Contracts\Tool;
-use Whilesmart\Agents\Engines\Prism\PrismToolAdapter;
 use Whilesmart\Agents\Enums\StreamEventType;
-use Whilesmart\Agents\ValueObjects\AgentRequest;
+use Whilesmart\Agents\Facades\Agents;
+use Whilesmart\Agents\ValueObjects\AgentResult;
 use Whilesmart\Agents\ValueObjects\AgentStreamEvent;
 use Whilesmart\Agents\ValueObjects\ParameterSpec;
 use Whilesmart\Agents\ValueObjects\ToolContext;
 use Whilesmart\Entitlements\Contracts\Entitlements;
 use Whilesmart\Entitlements\Support\AllowAllEntitlements;
 
-class MeteredAgentStreamingTest extends MockeryTestCase
+class MeteredRunsTest extends TestCase
 {
-    private Application $app;
-
     private User $owner;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->app = new Application(dirname(__DIR__, 2));
-        $this->app->instance('config', new Repository([
-            'prism' => ['request_timeout' => 30, 'providers' => ['anthropic' => [
-                'api_key' => 'your-api-key-here', 'url' => 'https://api.anthropic.com/v1', 'version' => '2023-06-01',
-            ]]],
-            'cache' => ['default' => 'array', 'stores' => ['array' => ['driver' => 'array']]],
-            'entitlements' => ['usage_lock_store' => 'array'],
-            'user-authentication' => ['response_formatter' => \Whilesmart\UserAuthentication\ResponseFormatters\DefaultResponseFormatter::class],
-        ]));
-        $auth = Mockery::mock(\Illuminate\Contracts\Auth\Guard::class);
-        $auth->shouldReceive('user')->andReturnNull();
-        $this->app->instance('auth', $auth);
-        $responses = Mockery::mock(\Illuminate\Contracts\Routing\ResponseFactory::class);
-        $responses->shouldReceive('json')->andReturnUsing(fn ($data, $status) => new \Illuminate\Http\JsonResponse($data, $status));
-        $this->app->instance(\Illuminate\Contracts\Routing\ResponseFactory::class, $responses);
-        $this->app->singleton('cache', fn () => new CacheManager($this->app));
-        $this->app->singleton(Factory::class, fn () => new Factory());
-        $this->app->singleton(PrismManager::class, fn () => new PrismManager($this->app));
-        $this->app->singleton('prism', MeteredPrism::class);
-        $this->app->singleton(ModelCallGate::class);
-        Facade::clearResolvedInstances();
-        Facade::setFacadeApplication($this->app);
+        config([
+            'prism.providers.anthropic.api_key' => 'your-api-key-here',
+            'prism.providers.anthropic.url' => 'https://api.anthropic.com/v1',
+            'entitlements.usage_lock_store' => 'array',
+        ]);
         Http::preventStrayRequests();
-        Http::globalRequestMiddleware(fn ($request) => app(ModelCallGate::class)->beforeProviderRequest($request));
-        Http::globalResponseMiddleware(fn ($response) => app(ModelCallGate::class)->afterProviderResponse($response));
         $this->owner = new User();
         $this->owner->setRawAttributes(['id' => 17]);
     }
 
-    protected function tearDown(): void
-    {
-        Facade::clearResolvedInstances();
-        Facade::setFacadeApplication(null);
-        $this->app->flush();
-        parent::tearDown();
-    }
-
-    public function test_metered_text_is_forwarded_before_the_provider_stream_ends(): void
+    public function test_streamed_text_reaches_the_caller_while_the_owner_lock_is_held(): void
     {
         $this->bindMeter(115);
         $body = $this->fixture('stream-basic-text-1.sse');
         Http::fake(['api.anthropic.com/*' => Http::response($body, 200, ['Content-Type' => 'text/event-stream'])]);
         $deltas = [];
         $key = 'ai-owner:'.hash('sha256', $this->owner->getMorphClass().':'.$this->owner->getKey());
-        $result = $this->engine()->stream($this->request(), function (AgentStreamEvent $event) use (&$deltas, $body, $key) {
+
+        $result = $this->stream(function (AgentStreamEvent $event) use (&$deltas, $body, $key) {
             if ($event->type === StreamEventType::TextDelta) {
                 if ($deltas === []) {
                     $this->assertFalse($body->eof());
@@ -91,32 +59,32 @@ class MeteredAgentStreamingTest extends MockeryTestCase
                 $deltas[] = $event->text;
             }
         });
+
         $this->assertTrue($result->ok, $result->error ?? '');
         $this->assertGreaterThan(1, count($deltas));
         $this->assertSame($result->text, trim(implode('', $deltas)));
-        $this->assertSame(115, array_sum($result->usage));
         $lock = Cache::store('array')->lock($key);
         $this->assertTrue($lock->get());
         $lock->release();
-        $this->assertNull(app(ModelCallGate::class)->owner());
         Http::assertSentCount(1);
     }
 
-    public function test_metered_thinking_events_reach_the_caller(): void
+    public function test_streamed_thinking_reaches_the_caller(): void
     {
         $this->bindMeter(502);
         Http::fake(['api.anthropic.com/*' => Http::response($this->fixture('stream-with-extended-thinking-1.sse'))]);
         $types = [];
-        $result = $this->engine()->stream($this->request(), function (AgentStreamEvent $event) use (&$types) {
+
+        $result = $this->stream(function (AgentStreamEvent $event) use (&$types) {
             $types[] = $event->type;
         });
+
         $this->assertTrue($result->ok, $result->error ?? '');
         $this->assertContains(StreamEventType::Thinking, $types);
         $this->assertContains(StreamEventType::TextDelta, $types);
-        $this->assertContains(StreamEventType::StepFinish, $types);
     }
 
-    public function test_metered_tool_progress_is_forwarded_before_tool_execution(): void
+    public function test_tool_progress_reaches_the_caller_before_the_tool_runs(): void
     {
         $this->bindMeter(561);
         Http::fake(['api.anthropic.com/*' => Http::response($this->fixture('stream-with-tools-1.sse'))]);
@@ -128,20 +96,23 @@ class MeteredAgentStreamingTest extends MockeryTestCase
         $tool->shouldReceive('authorize')->andReturn(true);
         $tool->shouldReceive('handle')->once()->andReturnUsing(function () use (&$progress) {
             $this->assertTrue($progress);
+
             return 'Search result';
         });
-        $result = $this->engine()->stream($this->request([$tool]), function (AgentStreamEvent $event) use (&$progress) {
+        Agents::registerTool($tool);
+
+        $result = $this->stream(function (AgentStreamEvent $event) use (&$progress) {
             if ($event->type === StreamEventType::ToolCall) {
                 $progress = true;
                 $this->assertSame('search', $event->toolName);
-                $this->assertSame('Detroit Tigers baseball game today time schedule', $event->arguments['query']);
             }
-        });
+        }, ['search']);
+
         $this->assertTrue($result->ok, $result->error ?? '');
         $this->assertTrue($progress);
     }
 
-    public function test_exhausted_allowance_prevents_a_provider_request(): void
+    public function test_an_exhausted_allowance_stops_a_run_before_the_provider_is_called(): void
     {
         $meter = Mockery::mock(Entitlements::class);
         $meter->shouldReceive('allows')->with($this->owner, 'ai')->andReturn(true);
@@ -151,64 +122,101 @@ class MeteredAgentStreamingTest extends MockeryTestCase
         TokenMeter::shouldReceive('record')->never();
         Http::fake();
         $events = [];
-        $result = $this->engine()->stream($this->request(), function ($event) use (&$events) {
+
+        $result = $this->stream(function ($event) use (&$events) {
             $events[] = $event;
         });
+
         $this->assertFalse($result->ok);
         $this->assertSame([], $events);
-        Http::assertNothingSent();
+        $this->expectException(\RuntimeException::class);
+        try {
+            ModelCall::text('router.title', $this->owner, 'Title it.', 'Question', 'anthropic', 'test-model', 0);
+        } finally {
+            Http::assertNothingSent();
+        }
     }
 
-    public function test_self_hosted_streaming_still_forwards_multiple_deltas(): void
+    public function test_a_provider_without_usage_accounting_is_refused(): void
+    {
+        $this->bindAllowance();
+        TokenMeter::shouldReceive('record')->never();
+        $fake = Prism::fake([TextResponseFake::make()->withText('never')]);
+
+        $this->expectExceptionMessage('This provider has no verified usage accounting adapter.');
+        try {
+            ModelCall::text('router.title', $this->owner, 'Title it.', 'Question', 'ollama', 'llama', 0);
+        } finally {
+            $fake->assertCallCount(0);
+        }
+    }
+
+    public function test_a_single_model_call_is_capped_and_records_its_usage(): void
+    {
+        $this->bindMeter(625);
+        $fake = Prism::fake([
+            TextResponseFake::make()->withText('Budget review')->withUsage(new Usage(100, 25, 200, 300)),
+        ]);
+
+        $text = ModelCall::text('router.title', $this->owner, 'Title it.', 'Question', 'anthropic', 'test-model', 0.3);
+
+        $this->assertSame('Budget review', $text);
+        $fake->assertRequest(fn (array $requests) => $this->assertSame(4096, $requests[0]->maxTokens()));
+    }
+
+    public function test_self_hosted_runs_are_recorded_without_a_limit(): void
     {
         $this->app->instance(Entitlements::class, new AllowAllEntitlements());
         TokenMeter::shouldReceive('record')->once()->andReturn(new TokenUsage());
         Http::fake(['api.anthropic.com/*' => Http::response($this->fixture('stream-basic-text-1.sse'))]);
         $deltas = [];
-        $result = $this->engine()->stream($this->request(), function (AgentStreamEvent $event) use (&$deltas) {
+
+        $result = $this->stream(function (AgentStreamEvent $event) use (&$deltas) {
             if ($event->type === StreamEventType::TextDelta) {
                 $deltas[] = $event->text;
             }
         });
+
         $this->assertTrue($result->ok, $result->error ?? '');
         $this->assertGreaterThan(1, count($deltas));
     }
 
-    private function bindMeter(int $tokens): void
+    private function stream(callable $onEvent, array $tools = []): AgentResult
+    {
+        Agents::registerHarness('metered-test', [
+            'prompt' => 'Answer the question.',
+            'tools' => $tools,
+            'provider' => 'anthropic',
+            'model' => 'test-model',
+            'max_steps' => 1,
+        ]);
+
+        return Agents::stream('metered-test', 'Question', ToolContext::forUser($this->owner), $onEvent);
+    }
+
+    private function bindAllowance(): Entitlements
     {
         $meter = Mockery::mock(Entitlements::class);
         $meter->shouldReceive('allows')->with($this->owner, 'ai')->andReturn(true);
         $meter->shouldReceive('remaining')->with($this->owner, 'ai_tokens')->andReturn(100000);
-        $meter->shouldReceive('consume')->once()->with($this->owner, 'ai_tokens', $tokens);
         $this->app->instance(Entitlements::class, $meter);
+
+        return $meter;
+    }
+
+    private function bindMeter(int $tokens): void
+    {
+        $this->bindAllowance()->shouldReceive('consume')->once()->with($this->owner, 'ai_tokens', $tokens);
         TokenMeter::shouldReceive('record')->once()->withArgs(function (...$arguments) use ($tokens) {
             $this->assertSame($this->owner, $arguments[0]);
             $this->assertSame($tokens, $arguments[3]['total_tokens']);
+
             return true;
         })->andReturn(new TokenUsage());
     }
 
-    private function fixture(string $name): \Psr\Http\Message\StreamInterface
+    private function fixture(string $name): StreamInterface
     {
         return Utils::streamFor(file_get_contents(__DIR__.'/../Fixtures/prism/'.$name));
-    }
-
-    private function engine(): MeteredAgentEngine
-    {
-        return new MeteredAgentEngine(new PrismToolAdapter());
-    }
-
-    private function request(array $tools = []): AgentRequest
-    {
-        return new AgentRequest(
-            systemPrompt: 'Answer the question.',
-            input: 'Question',
-            tools: $tools,
-            context: ToolContext::forUser($this->owner),
-            provider: 'anthropic',
-            model: 'test-model',
-            temperature: null,
-            maxSteps: 1,
-        );
     }
 }

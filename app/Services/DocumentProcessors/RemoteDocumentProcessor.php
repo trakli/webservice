@@ -2,6 +2,7 @@
 
 namespace App\Services\DocumentProcessors;
 
+use App\Exceptions\DocumentReaderUnavailable;
 use App\Contracts\DocumentProcessor;
 use App\Contracts\ProvidesExtractionContext;
 use App\Models\User;
@@ -11,7 +12,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Prism\Prism\Facades\Prism;
 
 /**
  * Generic remote document processor.
@@ -67,7 +67,7 @@ class RemoteDocumentProcessor implements DocumentProcessor, ProvidesExtractionCo
     /**
      * @return TransactionSuggestion[]
      */
-    public function process(UploadedFile $file, User $user): array
+    public function process(UploadedFile $file, User $user, ?string $documentType = null, ?string $notes = null): array
     {
         $this->lastContext = null;
 
@@ -77,11 +77,7 @@ class RemoteDocumentProcessor implements DocumentProcessor, ProvidesExtractionCo
             return [];
         }
 
-        $response = $this->callRemote($file);
-
-        if ($response === null) {
-            return [];
-        }
+        $response = $this->callRemote($file) ?? throw new DocumentReaderUnavailable();
 
         // Retain the extracted text/tables so the downstream review can validate
         // parsed values (amount, date, currency) against the source document.
@@ -93,7 +89,7 @@ class RemoteDocumentProcessor implements DocumentProcessor, ProvidesExtractionCo
         // code becomes the amount). Read the header semantically instead.
         $mode = config('services.document_processor.response_mapping.mode', 'fields');
         if ($mode === 'text_block' && $rawText !== '') {
-            $structured = (new StatementStructurer())->structure($rawText, owner: $user);
+            $structured = (new StatementStructurer())->structure($rawText, documentType: $documentType, owner: $user, notes: $notes);
             if (! empty($structured)) {
                 return $structured;
             }
@@ -371,6 +367,13 @@ class RemoteDocumentProcessor implements DocumentProcessor, ProvidesExtractionCo
      */
     private function extractRawText(array $response): string
     {
+        if (array_is_list($response)) {
+            return implode("\n", array_map(fn (array $document) => $this->extractRawText($document), $response));
+        }
+        if (is_string($response['content'] ?? null)) {
+            return $response['content'];
+        }
+
         $parts = [];
 
         // Try elements (common in OCR responses)
@@ -413,9 +416,10 @@ class RemoteDocumentProcessor implements DocumentProcessor, ProvidesExtractionCo
         $rawText = mb_substr($rawText, 0, 8000);
 
         try {
-            $response = app(\App\Ai\Billing\ModelCallGate::class)->withOwner($user, fn () => Prism::text())
-                ->using($provider, $model)
-                ->withSystemPrompt(<<<'PROMPT'
+            $responseText = \App\Ai\ModelCall::text(
+                'statement.extract',
+                $user,
+                <<<'PROMPT'
 You are a financial document parser. Given raw text extracted from a financial
 document (bank statement, receipt, invoice), extract all transactions you can find.
 
@@ -427,12 +431,14 @@ Each transaction must have these keys:
 - currency: 3-letter currency code (e.g. USD, EUR)
 
 If you cannot determine a field, use null. Skip non-transaction text (headers, footers, account info).
-PROMPT)
-                ->withPrompt("Extract transactions from this document text:\n\n" . $rawText)
-                ->usingTemperature(0)
-                ->asText();
+PROMPT,
+                "Extract transactions from this document text:\n\n" . $rawText,
+                $provider,
+                $model,
+                0,
+            );
 
-            $parsed = $this->parseLlmJson($response->text);
+            $parsed = $this->parseLlmJson($responseText);
 
             if (! is_array($parsed) || empty($parsed)) {
                 return [];

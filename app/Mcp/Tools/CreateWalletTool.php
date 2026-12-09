@@ -11,10 +11,18 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
+#[IsReadOnly(false)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
 class CreateWalletTool extends Tool
 {
     protected string $name = 'create-wallet';
+
+    protected string $title = 'Create wallet';
 
     protected string $description = 'Create a new wallet for the authenticated user. Requires the wallets.write permission.';
 

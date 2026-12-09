@@ -56,12 +56,18 @@ class McpServiceProvider extends ServiceProvider
 
     /**
      * Register the MCP endpoint on the package's own Streamable-HTTP transport.
-     * Clients authenticate with a Sanctum bearer token; the returned route lets
-     * us layer the app's guard and rate limit on top.
+     * Clients authenticate with a Sanctum bearer token or, when the
+     * authorization code grant is on, an OAuth access token a user approved.
      */
     protected function registerRoutes(): void
     {
-        $middleware = ['auth:' . config('mcp.auth.guard', 'sanctum')];
+        $guards = config('mcp.auth.guard', 'sanctum');
+
+        if (config('client-credentials.authorization_code.enabled')) {
+            $guards .= ',' . config('client-credentials.authorization_code.guard', 'oauth');
+        }
+
+        $middleware = ['auth:' . $guards];
 
         if (config('mcp.rate_limit.enabled', true)) {
             $middleware[] = 'throttle:'
