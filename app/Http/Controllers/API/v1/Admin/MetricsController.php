@@ -46,6 +46,6 @@ class MetricsController extends ApiController
 
         $report = $engagement->report(Period::lastDays($days, $granularity, $client));
 
-        return $this->success($report, 'Metrics retrieved');
+        return $this->success($report, __('Metrics retrieved'));
     }
 }

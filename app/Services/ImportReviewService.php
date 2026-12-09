@@ -30,7 +30,7 @@ class ImportReviewService
     public function validateSet(array $set, User $user): array
     {
         if (array_diff(array_keys($set), array_keys(self::rules()))) {
-            throw ValidationException::withMessages(['set' => 'Unknown review field.']);
+            throw ValidationException::withMessages(['set' => __('Unknown review field.')]);
         }
         $set = Validator::make($set, self::rules())->validate();
         foreach (['wallet', 'party', 'category'] as $type) {
@@ -40,7 +40,7 @@ class ImportReviewService
             }
             $target = $set[$key] === null ? null : ImportRuleStore::targetClass($type)::ownedBy($user)->find($set[$key]);
             if ($set[$key] !== null && ! $target) {
-                throw ValidationException::withMessages([$key => 'Select a resource belonging to the same owner.']);
+                throw ValidationException::withMessages([$key => __('Select a resource belonging to the same owner.')]);
             }
             $set[$type] = $target?->name;
         }
@@ -80,10 +80,10 @@ class ImportReviewService
             $changes = $reply->metadata['import_changes'] ?? [];
             $change = $changes[$index] ?? abort(404);
             if ($change['undone_at'] !== null) {
-                throw ValidationException::withMessages(['change' => 'This change was already undone.']);
+                throw ValidationException::withMessages(['change' => __('This change was already undone.')]);
             }
             if ($session->status !== 'ready') {
-                throw ValidationException::withMessages(['session' => 'Only ready import sessions can be edited.']);
+                throw ValidationException::withMessages(['session' => __('Only ready import sessions can be edited.')]);
             }
             $before = collect($change['rows_before'])->keyBy('id');
             $after = collect($change['rows_after'])->keyBy('id');
@@ -122,14 +122,14 @@ class ImportReviewService
         $updated = DB::transaction(function () use ($session, $user, $changes, $actor, $expected, $history, &$changedIds, &$change) {
             $session = ImportSession::ownedBy($user)->lockForUpdate()->findOrFail($session->id);
             if ($session->status !== 'ready') {
-                throw ValidationException::withMessages(['session' => 'Only ready import sessions can be edited.']);
+                throw ValidationException::withMessages(['session' => __('Only ready import sessions can be edited.')]);
             }
             $rows = $session->suggestions ?? [];
             $original = collect($rows)->keyBy('id');
             $known = array_column($rows, 'id');
             foreach ($changes as $item) {
                 if (array_diff($item['ids'], $known)) {
-                    throw ValidationException::withMessages(['ids' => 'Unknown suggestion id.']);
+                    throw ValidationException::withMessages(['ids' => __('Unknown suggestion id.')]);
                 }
                 $set = $this->validateSet($item['set'], $user);
                 foreach ($rows as &$row) {

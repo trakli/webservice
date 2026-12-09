@@ -30,7 +30,7 @@ class WorkspaceBudgetController extends ApiController
             return $budget;
         });
 
-        return $this->success($budget->fresh(), 'Shared budget created', 201);
+        return $this->success($budget->fresh(), __('Shared budget created'), 201);
     }
 
     public function updateBudget(Request $request, Workspace $workspace, int $budgetId): JsonResponse
@@ -44,7 +44,7 @@ class WorkspaceBudgetController extends ApiController
         });
         $this->finance->refresh($workspace);
 
-        return $this->success($budget->fresh(), 'Shared budget updated');
+        return $this->success($budget->fresh(), __('Shared budget updated'));
     }
 
     public function deleteBudget(Request $request, Workspace $workspace, int $budgetId): JsonResponse
@@ -52,7 +52,7 @@ class WorkspaceBudgetController extends ApiController
         $this->finance->authorize($workspace, $request->user(), manage: true, write: true);
         $workspace->budgets()->findOrFail($budgetId)->delete();
 
-        return $this->success(null, 'Budget deleted');
+        return $this->success(null, __('Budget deleted'));
     }
 
     public function budgetTransactions(Request $request, Workspace $workspace, int $budgetId): JsonResponse
@@ -89,7 +89,7 @@ class WorkspaceBudgetController extends ApiController
         }
         CloseBudgetPeriodJob::dispatchSync($budget->id);
 
-        return $this->success($budget->fresh(), 'Budget period closed');
+        return $this->success($budget->fresh(), __('Budget period closed'));
     }
 
     private function budgetData(Request $request, Workspace $workspace): array
