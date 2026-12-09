@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0-beta.4] - 2026-12-09
+
+Codename: Ailanthus, fourth beta.
+
+### Added
+
+- An assistant for each import that answers questions about the statement and changes, skips or rematches rows, with undo
+- Saved import rules that apply to later imports
+- Sign in with a code sent by email
+- Claude and ChatGPT can connect to an account over MCP with OAuth
+- Two months of demo activity with budgets and debts
+
+### Changed
+
+- Model calls are metered through the agents package
+
+### Fixed
+
+- Statements no longer read words such as UBA or OUT as currencies
+- Long statements are sent to the model in batches instead of timing out
+- Rows from the model are linked to the owner's wallets, parties and categories
+- An unreachable document reader is reported instead of an empty document
+- The demo transfer is no longer dated in the future early in the month
+
 ## [2.0.0-beta.3] - 2026-11-22
 
 ### Added
