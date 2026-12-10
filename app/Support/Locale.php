@@ -6,7 +6,7 @@ use Illuminate\Contracts\Translation\HasLocalePreference;
 
 class Locale
 {
-    public const SUPPORTED = ['en', 'fr', 'es', 'de', 'pt', 'it'];
+    public const SUPPORTED = ['en', 'fr', 'es', 'de', 'pt', 'it', 'ar'];
 
     /**
      * The first supported language in an Accept-Language style value, then the owner's saved preference.
