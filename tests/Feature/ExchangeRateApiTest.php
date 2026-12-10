@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ExchangeRate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 use Whilesmart\ModelConfiguration\Enums\ConfigValueType;
@@ -18,6 +19,8 @@ class ExchangeRateApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Rates are cached per base currency; a file or Redis store would carry them between tests.
+        Cache::flush();
         $this->user = User::factory()->create();
     }
 
