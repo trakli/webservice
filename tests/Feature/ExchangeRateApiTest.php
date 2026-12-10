@@ -76,9 +76,8 @@ class ExchangeRateApiTest extends TestCase
     {
         Http::fake([
             'open.er-api.com/*' => Http::response('', 503),
-            'allratestoday.com/api/open/latest/USD' => Http::response([
-                'result' => 'success',
-                'base_code' => 'USD',
+            'allratestoday.com/api/compat/frankfurter/latest?base=USD' => Http::response([
+                'base' => 'USD',
                 'rates' => ['EUR' => 0.92],
             ]),
         ]);
@@ -94,12 +93,11 @@ class ExchangeRateApiTest extends TestCase
     {
         Http::fake([
             'open.er-api.com/*' => Http::response('', 503),
-            'allratestoday.com/api/open/latest/USD' => Http::response([
-                'result' => 'success',
-                'base_code' => 'USD',
+            'allratestoday.com/api/compat/frankfurter/latest?base=USD' => Http::response([
+                'base' => 'USD',
                 'rates' => ['EUR' => 0.92],
             ]),
-            'allratestoday.com/api/open/latest/XAF' => Http::response(['result' => 'error'], 404),
+            'allratestoday.com/api/compat/frankfurter/latest?base=XAF' => Http::response(['error' => 'Unknown base'], 400),
         ]);
 
         $response = $this->actingAs($this->user)->getJson('/api/v1/exchange-rates?base=USD&targets=XAF');
@@ -114,7 +112,7 @@ class ExchangeRateApiTest extends TestCase
             'open.er-api.com/*' => Http::sequence()
                 ->push('', 503)
                 ->push(['result' => 'success', 'rates' => ['EUR' => 0.9, 'XAF' => 600]]),
-            'allratestoday.com/*' => Http::response(['result' => 'success', 'rates' => ['EUR' => 0.92]]),
+            'allratestoday.com/*' => Http::response(['base' => 'USD', 'rates' => ['EUR' => 0.92]]),
         ]);
 
         $this->actingAs($this->user)->getJson('/api/v1/exchange-rates?base=USD&targets=EUR')->assertOk();
