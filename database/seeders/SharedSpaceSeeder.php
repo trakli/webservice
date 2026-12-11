@@ -34,10 +34,11 @@ class SharedSpaceSeeder
         [27, 'Groceries', 'owner', 44.80, 'Top-up shop'],
     ];
 
-    public function run(User $owner, User $member, string $invitee): Workspace
+    public function run(User $owner, User $member, string $invitee, ?DemoText $say = null): Workspace
     {
-        $workspace = $owner->createWorkspace('Fischer household', [
-            'type' => 'team', 'description' => 'Bills and groceries we share at home',
+        $say ??= new DemoText();
+        $workspace = $owner->createWorkspace($say('Fischer household'), [
+            'type' => 'team', 'description' => $say('Bills and groceries we share at home'),
         ]);
         if (! app(WorkspaceFinance::class)->eligible($workspace)) {
             return $workspace;
@@ -45,18 +46,18 @@ class SharedSpaceSeeder
         $member->joinWorkspace($workspace, 'member');
 
         $wallet = new Wallet();
-        $wallet->forceFill(['name' => 'Household account', 'type' => 'bank', 'currency' => 'EUR', 'balance' => 1200,
-            'description' => 'Joint account for the house', 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id,
+        $wallet->forceFill(['name' => $say('Household account'), 'type' => 'bank', 'currency' => 'EUR', 'balance' => 1200,
+            'description' => $say('Joint account for the house'), 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id,
             'created_by_user_id' => $owner->id])->save();
 
         $categories = [];
         foreach ($this->categories as $name) {
             $category = new Category();
-            $category->forceFill(['name' => $name, 'type' => 'expense', 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id, 'created_by_user_id' => $owner->id])->save();
+            $category->forceFill(['name' => $say($name), 'type' => 'expense', 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id, 'created_by_user_id' => $owner->id])->save();
             $categories[$name] = $category;
         }
         $group = new Group();
-        $group->forceFill(['name' => 'Summer holiday', 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id, 'created_by_user_id' => $owner->id])->save();
+        $group->forceFill(['name' => $say('Summer holiday'), 'owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id, 'created_by_user_id' => $owner->id])->save();
 
         $start = Carbon::today()->subDays(29);
         foreach ($this->entries as [$day, $category, $author, $amount, $description]) {
@@ -66,14 +67,14 @@ class SharedSpaceSeeder
             }
             $transaction = new Transaction();
             $transaction->forceFill(['owner_type' => $workspace->getMorphClass(), 'owner_id' => $workspace->id, 'created_by_user_id' => ($author === 'owner' ? $owner : $member)->id,
-                'wallet_id' => $wallet->id, 'amount' => $amount, 'type' => 'expense', 'description' => $description,
+                'wallet_id' => $wallet->id, 'amount' => $amount, 'type' => 'expense', 'description' => $say($description),
                 'datetime' => $datetime])->save();
             DB::table('workspace_transaction_categories')->insert(['workspace_id' => $workspace->id,
                 'transaction_id' => $transaction->id, 'category_id' => $categories[$category]->id]);
         }
 
-        $this->budget($workspace, 'Groceries', 350, [['category', $categories['Groceries']->id]]);
-        $this->budget($workspace, 'Bills', 120, [['category', $categories['Utilities']->id]]);
+        $this->budget($workspace, $say('Groceries'), 350, [['category', $categories['Groceries']->id]]);
+        $this->budget($workspace, $say('Bills'), 120, [['category', $categories['Utilities']->id]]);
 
         $this->invitationUrl = WorkspaceInvitation::create(['workspace_id' => $workspace->id, 'email' => $invitee,
             'role' => 'member', 'invited_by_user_id' => $owner->id])->url();
