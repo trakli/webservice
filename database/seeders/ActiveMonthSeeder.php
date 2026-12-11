@@ -12,6 +12,8 @@ use Whilesmart\ModelConfiguration\Enums\ConfigValueType;
 
 class ActiveMonthSeeder extends Seeder
 {
+    private DemoText $say;
+
     private array $wallets = [
         'Main Checking' => ['type' => 'bank', 'currency' => 'EUR', 'opening' => 1850, 'description' => 'Salary account'],
         'Cash' => ['type' => 'cash', 'currency' => 'EUR', 'opening' => 720, 'description' => 'Pocket money'],
@@ -112,10 +114,11 @@ class ActiveMonthSeeder extends Seeder
         return $entries;
     }
 
-    public function run(User $user): void
+    public function run(User $user, ?DemoText $say = null): void
     {
+        $this->say = $say ?? new DemoText();
         $user->setConfigValue(ConfigurationKeys::DEFAULT_CURRENCY, 'EUR', ConfigValueType::String);
-        $user->setConfigValue(ConfigurationKeys::DEFAULT_LANG, 'en', ConfigValueType::String);
+        $user->setConfigValue(ConfigurationKeys::DEFAULT_LANG, $this->say->locale, ConfigValueType::String);
         $user->setConfigValue(ConfigurationKeys::ONBOARDING_COMPLETE, true, ConfigValueType::Boolean);
         $user->setConfigValue(ConfigurationKeys::MANUAL_EXCHANGE_RATES, ['USD-EUR' => 0.92], ConfigValueType::Json);
 
@@ -138,7 +141,7 @@ class ActiveMonthSeeder extends Seeder
                     'party_id' => $party ? $parties[$party]->id : null,
                     'amount' => $previous ? $this->lastMonthAmount($category, $day, $amount) : $amount,
                     'type' => $type,
-                    'description' => $description,
+                    'description' => ($this->say)($description),
                     'datetime' => $datetime,
                 ]);
 
@@ -164,7 +167,7 @@ class ActiveMonthSeeder extends Seeder
                 'amount' => $amount,
                 'type' => $type,
                 'intent' => $intent,
-                'description' => $description,
+                'description' => ($this->say)($description),
                 'datetime' => $datetime,
             ]);
         }
@@ -213,7 +216,7 @@ class ActiveMonthSeeder extends Seeder
 
         foreach ($plans as [$name, $amount]) {
             $budget = $user->budgets()->create([
-                'name' => $name,
+                'name' => ($this->say)($name),
                 'amount' => $amount,
                 'currency' => 'EUR',
                 'period_type' => 'monthly',
@@ -226,16 +229,16 @@ class ActiveMonthSeeder extends Seeder
     private function wallets(User $user): array
     {
         $registered = $user->wallets()->where('name', __('Main Wallet'))->first();
-        $registered?->update(['name' => 'Main Checking']);
+        $registered?->update(['name' => ($this->say)('Main Checking')]);
 
         $wallets = [];
         foreach ($this->wallets as $name => $wallet) {
             $wallets[$name] = $user->wallets()->updateOrCreate(
-                ['name' => $name],
+                ['name' => ($this->say)($name)],
                 [
                     'type' => $wallet['type'],
                     'currency' => $wallet['currency'],
-                    'description' => $wallet['description'],
+                    'description' => ($this->say)($wallet['description']),
                     'balance' => $wallet['opening'],
                 ],
             );
@@ -248,10 +251,11 @@ class ActiveMonthSeeder extends Seeder
     {
         $categories = [];
         foreach ($this->categories as $category) {
+            $local = ['name' => ($this->say)($category['name']), 'description' => ($this->say)($category['description'])] + $category;
             $categories[$category['name']] = Category::ownedBy($user)
-                ->where('name', $category['name'])
+                ->where('name', $local['name'])
                 ->where('type', $category['type'])
-                ->first() ?? Category::createSeeded($user, $category);
+                ->first() ?? Category::createSeeded($user, $local);
         }
 
         return $categories;
@@ -262,8 +266,8 @@ class ActiveMonthSeeder extends Seeder
         $parties = [];
         foreach ($this->parties as $party) {
             $parties[$party['name']] = $user->parties()->updateOrCreate(
-                ['name' => $party['name']],
-                ['type' => $party['type'], 'description' => $party['description']],
+                ['name' => ($this->say)($party['name'])],
+                ['type' => $party['type'], 'description' => ($this->say)($party['description'])],
             );
         }
 
