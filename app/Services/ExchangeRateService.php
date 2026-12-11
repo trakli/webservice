@@ -10,7 +10,13 @@ use Illuminate\Support\Facades\Log;
 
 class ExchangeRateService
 {
-    protected string $apiUrl = 'https://open.er-api.com/v6/latest';
+    protected string $apiUrl = 'https://open.er-api.com/v6/latest/';
+
+    /**
+     * Same `rates` object, ECB reference rates only (about 30 currencies). Used when the
+     * primary source returns nothing, so major pairs still convert during an outage.
+     */
+    protected string $fallbackApiUrl = 'https://allratestoday.com/api/compat/frankfurter/latest?base=';
 
     protected int $cacheMinutes = 60;
 
@@ -92,7 +98,7 @@ class ExchangeRateService
 
         $rates = Cache::remember($cacheKey, now()->addMinutes($this->cacheMinutes), function () use ($baseCurrency) {
             return $this->fetchRatesFromApi($baseCurrency);
-        });
+        }) ?? $this->fallbackRates($baseCurrency);
 
         if ($rates === null || ! isset($rates[$targetCurrency])) {
             return $this->tryReverseRate($baseCurrency, $targetCurrency);
@@ -121,7 +127,7 @@ class ExchangeRateService
         $cacheKey = "exchange_rate_fetch_{$targetCurrency}";
         $rates = Cache::remember($cacheKey, now()->addMinutes($this->cacheMinutes), function () use ($targetCurrency) {
             return $this->fetchRatesFromApi($targetCurrency);
-        });
+        }) ?? $this->fallbackRates($targetCurrency);
 
         if ($rates !== null && isset($rates[$baseCurrency])) {
             $reverseRateValue = (float) $rates[$baseCurrency];
@@ -137,15 +143,33 @@ class ExchangeRateService
         return null;
     }
 
-    protected function fetchRatesFromApi(string $baseCurrency): ?array
+    /**
+     * Rates from the fallback source, kept under their own key: the shorter table never
+     * replaces the primary one, which is asked again on the next lookup. An empty result is
+     * kept too, so a base the source does not publish is not requested over and over.
+     */
+    protected function fallbackRates(string $baseCurrency): ?array
     {
+        $cacheKey = "exchange_rate_fallback_{$baseCurrency}";
+
+        $rates = Cache::remember($cacheKey, now()->addMinutes($this->cacheMinutes), function () use ($baseCurrency) {
+            return $this->fetchRatesFromApi($baseCurrency, $this->fallbackApiUrl) ?? [];
+        });
+
+        return $rates ?: null;
+    }
+
+    protected function fetchRatesFromApi(string $baseCurrency, ?string $apiUrl = null): ?array
+    {
+        $apiUrl ??= $this->apiUrl;
+
         try {
-            $response = Http::timeout(10)->get("{$this->apiUrl}/{$baseCurrency}");
+            $response = Http::timeout(10)->get($apiUrl . $baseCurrency);
 
             if ($response->successful()) {
                 $data = $response->json();
 
-                if (($data['result'] ?? '') === 'success') {
+                if (($data['result'] ?? 'success') === 'success') {
                     return $data['rates'] ?? null;
                 }
             }
