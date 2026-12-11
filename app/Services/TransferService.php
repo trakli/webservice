@@ -53,7 +53,7 @@ class TransferService
                 'amount' => $amountToSend,
                 'datetime' => $transferDatetime,
                 'type' => TransactionType::EXPENSE->value,
-                'description' => "Money transfer from $fromWallet->currency wallet to $toWallet->currency wallet",
+                'description' => __('Money transfer from :from wallet to :to wallet', ['from' => $fromWallet->currency, 'to' => $toWallet->currency]),
                 'wallet_id' => $fromWallet->id,
                 'transfer_id' => $transfer->id,
             ]
@@ -69,7 +69,7 @@ class TransferService
                 'amount' => $amountToReceive,
                 'datetime' => $transferDatetime,
                 'type' => TransactionType::INCOME->value,
-                'description' => "Money transfer from $fromWallet->currency wallet to $toWallet->currency wallet",
+                'description' => __('Money transfer from :from wallet to :to wallet', ['from' => $fromWallet->currency, 'to' => $toWallet->currency]),
                 'wallet_id' => $toWallet->id,
                 'transfer_id' => $transfer->id,
             ]
