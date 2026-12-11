@@ -87,6 +87,25 @@ class TransferTest extends TestCase
         $response->assertJson(['message' => 'Please fill in an exchange rate']);
     }
 
+    public function test_transfer_descriptions_follow_the_request_language()
+    {
+        $user = User::factory()->create();
+        $fromWallet = Wallet::factory()->create(['user_id' => $user->id, 'balance' => 1000, 'currency' => 'USD']);
+        $toWallet = Wallet::factory()->create(['user_id' => $user->id, 'balance' => 100, 'currency' => 'EUR']);
+
+        $this->actingAs($user)->postJson('/api/v1/transfers', [
+            'amount' => 100,
+            'from_wallet_id' => $fromWallet->id,
+            'to_wallet_id' => $toWallet->id,
+            'exchange_rate' => 0.9,
+        ], ['Accept-Language' => 'fr'])->assertCreated();
+
+        $this->assertSame(
+            ['Virement du portefeuille USD vers le portefeuille EUR'],
+            Transaction::whereIn('wallet_id', [$fromWallet->id, $toWallet->id])->pluck('description')->unique()->values()->all()
+        );
+    }
+
     public function test_api_user_can_transfer_from_two_wallets_with_different_currencies()
     {
         $user = User::factory()->create();

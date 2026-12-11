@@ -627,5 +627,6 @@
   "Your $periodKey insights": "Sus análisis de $periodKey",
   "Your $periodKey financial summary is ready.": "Su resumen financiero de $periodKey está listo.",
   "You're receiving this because $periodKey insights are on.": "Recibe este mensaje porque los análisis de $periodKey están habilitados.",
-  "The document reader could not be reached. Try again in a few minutes.": "No se pudo conectar con el servicio de lectura de documentos. Inténtelo de nuevo en unos minutos."
+  "The document reader could not be reached. Try again in a few minutes.": "No se pudo conectar con el servicio de lectura de documentos. Inténtelo de nuevo en unos minutos.",
+  "Money transfer from :from wallet to :to wallet": "Transferencia de la billetera :from a la billetera :to"
 }

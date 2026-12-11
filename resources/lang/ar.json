@@ -627,5 +627,6 @@
   "Your $periodKey insights": "رؤاك للفترة $periodKey",
   "Your $periodKey financial summary is ready.": "ملخصك المالي للفترة $periodKey جاهز.",
   "You're receiving this because $periodKey insights are on.": "تتلقى هذه الرسالة لأن رؤى $periodKey مفعّلة.",
-  "The document reader could not be reached. Try again in a few minutes.": "تعذّر الاتصال بقارئ المستندات. حاول مجددًا بعد بضع دقائق."
+  "The document reader could not be reached. Try again in a few minutes.": "تعذّر الاتصال بقارئ المستندات. حاول مجددًا بعد بضع دقائق.",
+  "Money transfer from :from wallet to :to wallet": "تحويل من محفظة :from إلى محفظة :to"
 }
