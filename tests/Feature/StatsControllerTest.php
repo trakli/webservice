@@ -921,4 +921,24 @@ class StatsControllerTest extends TestCase
             $this->assertArrayHasKey($key, $data);
         }
     }
+
+    /** @test */
+    public function it_names_uncategorized_spending_in_the_request_language(): void
+    {
+        $wallet = Wallet::factory()->create(['user_id' => $this->user->id]);
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'wallet_id' => $wallet->id,
+            'type' => 'expense',
+            'amount' => 40,
+            'datetime' => Carbon::now()->subDay(),
+        ]);
+        $request = fn (string $language) => $this->withHeaders([
+            'Authorization' => 'Bearer '.$this->token,
+            'Accept-Language' => $language,
+        ])->getJson('/api/v1/stats?preset=all_time&section=categories');
+
+        $request('en')->assertOk()->assertJsonPath('data.charts.category_spending.0.name', 'Uncategorized');
+        $request('ar')->assertOk()->assertJsonPath('data.charts.category_spending.0.name', 'غير مصنف');
+    }
 }
