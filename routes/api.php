@@ -31,6 +31,7 @@ use App\Http\Controllers\API\v1\TransferController;
 use App\Http\Controllers\API\v1\UserController;
 use App\Http\Controllers\API\v1\WalletController;
 use App\Http\Middleware\RecordCheckInStreak;
+use App\Http\Middleware\RequireSyncPlan;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -48,7 +49,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('info', [VersionController::class, 'getServerInfo']);
 
 // Stateful authenticated routes
-Route::group(['prefix' => 'v1', 'middleware' => ['auth:sanctum', RecordCheckInStreak::class]], function () {
+Route::group(['prefix' => 'v1', 'middleware' => ['auth:sanctum', RequireSyncPlan::class, RecordCheckInStreak::class]], function () {
     Route::group(['middleware' => ['request.body.json']], function () {
         Route::get('/user', [UserController::class, 'show']);
         Route::delete('/account', [AccountController::class, 'destroy']);
