@@ -3,46 +3,24 @@ name: Deploy to Staging
 on:
   workflow_run:
     workflows: ["Build and Publish Docker Image"]
-    types:
-      - completed
-    branches:
-      - dev
+    types: [completed]
+    branches: [dev]
 
 jobs:
-  deploy-staging:
-    # Only after a push-triggered build succeeds. Releases publish `latest`
-    # for production and do not deploy to staging.
+  request-hosted-build:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push' }}
     runs-on: ubuntu-latest
-    env:
-      FLATRUN_URL: ${{ vars.FLATRUN_URL }}
-      FLATRUN_TOKEN: ${{ secrets.FLATRUN_TOKEN }}
-
     steps:
-      - name: Setup FlatRun
-        uses: flatrun/actions/setup-flatrun@main
-        with:
-          version: 0.2.0
-
-      - name: Resolve short commit SHA
-        id: meta
+      - name: Request hosted build
         env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: echo "sha=${HEAD_SHA:0:7}" >> "$GITHUB_OUTPUT"
-
-      - name: Set app image
-        run: flatrun deployment image set trakli-staging app ghcr.io/trakli/webservice:${{ steps.meta.outputs.sha }}
-
-      - name: Set worker image and deploy
-        run: flatrun deployment image set trakli-staging worker ghcr.io/trakli/webservice:${{ steps.meta.outputs.sha }} --deploy
-
-      - name: Run database migrations
-        run: flatrun deployment exec trakli-staging app -- php artisan migrate
-
-      - name: Verify schema conformance
-        run: flatrun deployment exec trakli-staging app -- php artisan schema:verify
-
-      - name: Optimize application caches
-        run: flatrun deployment exec trakli-staging app -- php artisan optimize
+          GH_TOKEN: ${{ secrets.HOSTED_BUILD_TOKEN }}
+          HOSTED_BUILD_REPO: ${{ secrets.HOSTED_BUILD_REPO }}
+          CORE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test -n "$HOSTED_BUILD_REPO"
+          gh workflow run build-hosted-image.yml --repo "$HOSTED_BUILD_REPO" --ref main \
+            -f channel=dev -f core_sha="$CORE_SHA" -f publish=true
