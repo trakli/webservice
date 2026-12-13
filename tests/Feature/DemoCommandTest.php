@@ -130,9 +130,47 @@ class DemoCommandTest extends TestCase
         }
     }
 
-    private function createDemo(string $scenario): array
+    public function test_active_accounts_are_written_in_the_requested_language(): void
     {
-        $this->assertSame(0, Artisan::call('demo', ['scenario' => $scenario]));
+        $credentials = $this->createDemo('active-month', 'fr');
+        $this->withToken($this->postJson('/api/v1/login', [
+            'email' => $credentials['username'],
+            'password' => $credentials['password'],
+        ])->assertOk()->json('data.token'));
+
+        $wallets = collect($this->getJson('/api/v1/wallets')->assertOk()->json('data.data'))->pluck('name')->sort()->values()->all();
+        $this->assertSame(['Compte courant principal', 'Espèces', 'Épargne en dollars'], $wallets);
+        $categories = collect($this->getJson('/api/v1/categories')->assertOk()->json('data.data'))->pluck('name');
+        $this->assertContains('Alimentation et sorties', $categories);
+        $this->assertNotContains('Food & Dining', $categories);
+        $user = User::where('email', $credentials['username'])->firstOrFail();
+        $this->assertSame('fr', $user->getConfigValue(ConfigurationKeys::DEFAULT_LANG));
+        $this->assertSame('Julie', $user->first_name);
+    }
+
+    public function test_languages_without_demo_data_do_not_create_accounts(): void
+    {
+        $before = User::count();
+        $this->artisan('demo', ['scenario' => 'active-month', '--locale' => 'ja'])->assertFailed();
+        $this->assertSame($before, User::count());
+    }
+
+    public function test_every_demo_language_words_the_same_strings(): void
+    {
+        $files = glob(database_path('seeders/demo/*.json'));
+        $this->assertNotEmpty($files);
+        $keys = null;
+        foreach ($files as $file) {
+            $words = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertNotContains('', $words, basename($file));
+            $keys ??= array_keys($words);
+            $this->assertEqualsCanonicalizing($keys, array_keys($words), basename($file));
+        }
+    }
+
+    private function createDemo(string $scenario, string $locale = 'en'): array
+    {
+        $this->assertSame(0, Artisan::call('demo', ['scenario' => $scenario, '--locale' => $locale]));
         $lines = explode("\n", trim(Artisan::output()));
 
         return json_decode(end($lines), true, flags: JSON_THROW_ON_ERROR);

@@ -309,7 +309,7 @@ class AiController extends ApiController
                 return $this->failure($exception->getMessage(), 422, $exception->errors());
             }
             if ($exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
-                return $this->failure('The workspace or record is no longer available.', 404);
+                return $this->failure(__('The workspace or record is no longer available.'), 404);
             }
         }
 

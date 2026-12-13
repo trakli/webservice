@@ -271,6 +271,7 @@ class StatsService
             'wallets' => implode(',', $walletIds),
             'period' => $period,
             'section' => $section ?? 'all',
+            'locale' => app()->getLocale(),
             'v' => $version,
         ];
 
@@ -712,7 +713,7 @@ class StatsService
             if (! isset($partyData[$partyId])) {
                 $partyData[$partyId] = [
                     'id' => $partyId,
-                    'name' => $transaction->party ? $transaction->party->name : 'Uncategorized',
+                    'name' => $transaction->party ? $transaction->party->name : __('Uncategorized'),
                     'amount' => 0,
                     'transaction_count' => 0,
                     'percentage' => 0,
@@ -759,7 +760,7 @@ class StatsService
 
             if (! $category) {
                 $categoryId = 'uncategorized';
-                $categoryName = 'Uncategorized';
+                $categoryName = __('Uncategorized');
             } else {
                 $categoryId = $category->id;
                 $categoryName = $category->name;

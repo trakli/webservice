@@ -78,7 +78,7 @@ class InsightsService
 
         $expensesByCategory = $transactions
             ->where('type', TransactionType::EXPENSE)
-            ->groupBy(fn ($t) => $t->categories->first()?->name ?? 'Uncategorized')
+            ->groupBy(fn ($t) => $t->categories->first()?->name ?? __('Uncategorized'))
             ->map(fn ($group) => $group->sum('amount'))
             ->sortDesc()
             ->take(5);

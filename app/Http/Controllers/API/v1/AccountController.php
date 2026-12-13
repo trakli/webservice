@@ -71,6 +71,6 @@ class AccountController extends ApiController
 
         AccountDeleted::dispatch($name, $email, $reason);
 
-        return $this->success(null, 'Account deleted successfully.');
+        return $this->success(null, __('Account deleted successfully.'));
     }
 }

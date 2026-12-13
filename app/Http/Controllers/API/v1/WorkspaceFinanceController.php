@@ -76,7 +76,7 @@ class WorkspaceFinanceController extends ApiController
             return $wallet;
         });
 
-        return $this->success($this->presentWallet($request, $workspace, $wallet), 'Shared wallet created', 201);
+        return $this->success($this->presentWallet($request, $workspace, $wallet), __('Shared wallet created'), 201);
     }
 
     public function updateWallet(Request $request, Workspace $workspace, int $walletId): JsonResponse
@@ -89,7 +89,7 @@ class WorkspaceFinanceController extends ApiController
         }
         $wallet->fill($data)->save();
 
-        return $this->success($this->presentWallet($request, $workspace, $wallet), 'Wallet updated');
+        return $this->success($this->presentWallet($request, $workspace, $wallet), __('Wallet updated'));
     }
 
     public function deleteWallet(Request $request, Workspace $workspace, int $walletId): JsonResponse
@@ -101,7 +101,7 @@ class WorkspaceFinanceController extends ApiController
         }
         $wallet->delete();
 
-        return $this->success(null, 'Wallet deleted');
+        return $this->success(null, __('Wallet deleted'));
     }
 
     public function shareWallet(Request $request, Workspace $workspace): JsonResponse
@@ -112,7 +112,7 @@ class WorkspaceFinanceController extends ApiController
         $this->finance->grant($workspace, $wallet, $request->user());
         $this->finance->refresh($workspace);
 
-        return $this->success($this->presentWallet($request, $workspace, $wallet), 'Wallet shared', 201);
+        return $this->success($this->presentWallet($request, $workspace, $wallet), __('Wallet shared'), 201);
     }
 
     public function unshareWallet(Request $request, Workspace $workspace, int $walletId): JsonResponse
@@ -133,7 +133,7 @@ class WorkspaceFinanceController extends ApiController
             $this->finance->refresh($workspace);
         });
 
-        return $this->success(null, 'Wallet and its transaction shares revoked');
+        return $this->success(null, __('Wallet and its transaction shares revoked'));
     }
 
     public function shareTransaction(Request $request, Workspace $workspace): JsonResponse
@@ -144,7 +144,7 @@ class WorkspaceFinanceController extends ApiController
         $this->finance->grant($workspace, $transaction, $request->user());
         $this->finance->refresh($workspace);
 
-        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), 'Transaction shared', 201);
+        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), __('Transaction shared'), 201);
     }
 
     public function unshareTransaction(Request $request, Workspace $workspace, int $transactionId): JsonResponse
@@ -160,7 +160,7 @@ class WorkspaceFinanceController extends ApiController
         $transaction->revokeShare($workspace);
         $this->finance->refresh($workspace);
 
-        return $this->success(null, 'Transaction share revoked');
+        return $this->success(null, __('Transaction share revoked'));
     }
 
     public function storeTransaction(Request $request, Workspace $workspace): JsonResponse
@@ -181,7 +181,7 @@ class WorkspaceFinanceController extends ApiController
             return $transaction;
         });
 
-        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), 'Transaction recorded', 201);
+        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), __('Transaction recorded'), 201);
     }
 
     public function updateTransaction(Request $request, Workspace $workspace, int $transactionId): JsonResponse
@@ -201,7 +201,7 @@ class WorkspaceFinanceController extends ApiController
             $this->finance->refresh($workspace);
         });
 
-        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), 'Transaction updated');
+        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), __('Transaction updated'));
     }
 
     public function deleteTransaction(Request $request, Workspace $workspace, int $transactionId): JsonResponse
@@ -214,7 +214,7 @@ class WorkspaceFinanceController extends ApiController
             $this->finance->refresh($workspace);
         });
 
-        return $this->success(null, 'Transaction deleted');
+        return $this->success(null, __('Transaction deleted'));
     }
 
     public function classifyTransaction(Request $request, Workspace $workspace, int $transactionId): JsonResponse
@@ -228,7 +228,7 @@ class WorkspaceFinanceController extends ApiController
             $this->finance->refresh($workspace);
         });
 
-        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), 'Workspace classification saved');
+        return $this->success($this->finance->presentTransaction($workspace, $transaction, $request->user()), __('Workspace classification saved'));
     }
 
     public function storeLabel(Request $request, Workspace $workspace, string $kind): JsonResponse
@@ -243,7 +243,7 @@ class WorkspaceFinanceController extends ApiController
         $label->forceFill($data + ['type' => 'expense', 'owner_type' => $workspace->getMorphClass(),
             'owner_id' => $workspace->id, 'created_by_user_id' => $request->user()->id])->save();
 
-        return $this->success(['id' => $label->id, 'name' => $label->name, 'type' => $label->type], 'Label created', 201);
+        return $this->success(['id' => $label->id, 'name' => $label->name, 'type' => $label->type], __('Label created'), 201);
     }
 
     private function editableTransaction(Request $request, Workspace $workspace, int $transactionId): Transaction

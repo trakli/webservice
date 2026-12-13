@@ -7,6 +7,7 @@ use App\Models\ImportSession;
 use App\Models\User;
 use App\Services\AgentRunner;
 use App\Services\ImportConversation;
+use App\Support\Locale;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -52,6 +53,7 @@ class ImportReplyJob implements ShouldQueue
         $conversation = $reply->conversation;
         $session = $conversation->conversable;
         $user = $conversation->owner;
+        $language = $this->useLanguageOf($reply);
         if (! $session instanceof ImportSession || ! $user instanceof User) {
             $this->finish(['status' => ImportConversation::FAILED, 'error' => __('This conversation is not about an import.')]);
 
@@ -65,7 +67,6 @@ class ImportReplyJob implements ShouldQueue
             return;
         }
 
-        $language = $reply->metadata['language'] ?? app()->getLocale();
         $result = $runner->runTurn(
             $user,
             $language,
@@ -90,10 +91,26 @@ class ImportReplyJob implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         Log::error('ImportReplyJob failed', ['message_id' => $this->replyId, 'message' => $exception?->getMessage()]);
+        $reply = Message::query()->with('conversation')->find($this->replyId);
+        if ($reply !== null) {
+            $this->useLanguageOf($reply);
+        }
         $this->finish([
             'status' => ImportConversation::FAILED,
             'error' => __('The assistant could not finish this reply. Ask again to retry.'),
         ]);
+    }
+
+    private function useLanguageOf(Message $reply): string
+    {
+        $conversation = $reply->conversation;
+        $language = Locale::resolve(
+            $reply->metadata['language'] ?? $conversation?->metadata['language'] ?? null,
+            $conversation?->owner,
+        );
+        app()->setLocale($language);
+
+        return $language;
     }
 
     private function input(Message $reply): string

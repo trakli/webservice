@@ -82,7 +82,7 @@ class UserController extends ApiController
         $user = User::find($userId);
 
         if (! $user) {
-            return $this->failure('User not found.', 404);
+            return $this->failure(__('User not found.'), 404);
         }
 
         $counts = [
@@ -133,7 +133,7 @@ class UserController extends ApiController
         $user = User::find($userId);
 
         if (! $user) {
-            return $this->failure('User not found.', 404);
+            return $this->failure(__('User not found.'), 404);
         }
 
         $email = $user->email;
@@ -147,6 +147,6 @@ class UserController extends ApiController
         $deletionReason = "Deleted by: {$adminName}\n\nReason: {$reason}";
         AccountDeleted::dispatch($name, $email, $deletionReason, 'Admin');
 
-        return $this->success(null, 'User deleted successfully.');
+        return $this->success(null, __('User deleted successfully.'));
     }
 }
