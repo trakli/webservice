@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0-beta.5] - 2026-12-13
+
+Codename: Ailanthus, fifth beta.
+
+### Added
+
+- Server messages, emails and validation errors in the user's language
+- Arabic and Russian
+- Screenshot demo accounts in any app language
+
+### Fixed
+
+- Import replies, chat replies and the budget digest use the user's language when they run in the background
+- Transfer descriptions and uncategorized spending in stats are translated
+
 ## [2.0.0-beta.4] - 2026-12-09
 
 Codename: Ailanthus, fourth beta.
