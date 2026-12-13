@@ -76,6 +76,14 @@ class TranslationsTest extends TestCase
             ->assertJsonPath('errors.name.0', 'حقل الاسم مطلوب.');
     }
 
+    public function test_validation_errors_come_back_in_russian(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/v1/wallets', [], ['Accept-Language' => 'ru-RU,ru;q=0.9'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.name.0', 'Поле имя обязательно.');
+    }
+
     public function test_an_unsupported_language_falls_back_to_english(): void
     {
         $this->actingAs(User::factory()->create())
